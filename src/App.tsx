@@ -12,6 +12,7 @@ import projectThreeWorkflow from './assets/project-three-workflow.jpg'
 import projectTwoAssistant from './assets/project-two-assistant.jpg'
 import projectTwoLanding from './assets/project-two-landing.jpg'
 import projectTwoVerification from './assets/project-two-verification.jpg'
+import { VoiceAboutBot, VoiceBotTrigger } from './components/VoiceAboutBot'
 
 type FadeInProps = {
   children: ReactNode
@@ -33,7 +34,7 @@ type AnimatedTextProps = {
   className?: string
 }
 
-const navLinks = ['About', 'Price', 'Projects', 'Contact']
+const navLinks = ['About', 'Services', 'Projects', 'Contact']
 
 const heroParticles = [
   { left: '14%', top: '34%', size: 5, duration: 5.2, delay: 0.2, dx: 12, dy: -22 },
@@ -663,6 +664,7 @@ function ProjectCard({
 }
 
 function App() {
+  const [isBotOpen, setIsBotOpen] = useState(false)
   const heroRef = useRef<HTMLElement | null>(null)
   const projectSectionRef = useRef<HTMLDivElement | null>(null)
   const { scrollYProgress } = useScroll({
@@ -748,7 +750,7 @@ function App() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 240, damping: 16, delay: 0.55 }}
             >
-              <ContactButton />
+              <VoiceBotTrigger isOpen={isBotOpen} onClick={() => setIsBotOpen((prev) => !prev)} />
             </motion.div>
           </div>
         </div>
@@ -847,6 +849,8 @@ function App() {
           </a>
         </div>
       </footer>
+
+      <VoiceAboutBot isOpen={isBotOpen} onClose={() => setIsBotOpen(false)} />
     </main>
   )
 }
