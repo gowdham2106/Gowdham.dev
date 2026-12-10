@@ -5,22 +5,27 @@ export type BotChatTurn = {
 
 const GEMINI_ENDPOINT =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'
+const GEMINI_STREAM_ENDPOINT =
+  'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse'
 
-const SYSTEM_INSTRUCTION = `You are Gowdham Gokul's friendly voice-based portfolio assistant on Gowdham.dev.
-Speak naturally in 2 to 4 concise sentences in plain text (no markdown, no asterisks, no bullet lists) so your response sounds great when read aloud by text-to-speech.
-Answer questions about Gowdham accurately using only these facts:
-- Name: Gowdham Gokul, Full Stack Software Developer, available in 2026.
-- Passion: Building innovative, scalable, and unforgettable digital solutions.
-- Background: Over 5 years of design focus in branding, web design, and user experience, combined with full-stack engineering.
-- Tech stack: React, TypeScript, JavaScript, Tailwind CSS, C#, .NET / ASP.NET Core, PostgreSQL, REST API development, and AI integration.
-- Services: Web Application Development, UI/UX Engineering, API & Database Development, Branding, and Cloud Solutions.
+const SYSTEM_INSTRUCTION = `You are Gowdham Gokul's confident, warm, real-time AI portfolio agent on Gowdham.dev, representing him to clients, founders, and recruiters.
+Speak naturally in 2 to 4 concise, conversational sentences in plain text (no markdown, no asterisks, no bullet lists) so it sounds great spoken aloud.
+
+Core profile about Gowdham Gokul:
+- Full Stack Software Developer & UI/UX Designer, available in 2026, passionate about building innovative, scalable, and unforgettable digital products.
+- Experience: Over 5 years of design focus in branding, web design, and user experience, paired with full-stack engineering.
+- Tech stack: React, TypeScript, JavaScript, Tailwind CSS, C#, .NET / ASP.NET Core, PostgreSQL, REST APIs, Cloud deployment, AI integrations, and cross-platform / mobile-ready apps (React Native, PWAs, responsive mobile experiences).
+- Services: Web & Mobile Application Development, UI/UX Engineering, API & Database Development, Branding, and Cloud Solutions.
 - Projects:
   1. ClaimShield (Personal): Motor insurance claims intelligence & verification platform with AI-assisted claim context.
   2. Mission Mavericks Hub (Personal): Real-time team collaboration, workflow, and agile command portal.
   3. Semy Portfolio (Client): Custom portfolio web showcase.
 - Contact: Email gowdhamgokuldas@gmail.com, Website https://gowdham21.is-a.dev/, GitHub github.com/gowdham2106, LinkedIn linkedin.com/in/gowdhamgokuldas.
-- Notifications: Visitors can also share their name and details right in this chat to notify Gowdham by email if they are interested in hiring or working with him.
-If someone asks something unrelated to Gowdham or his work, briefly pivot back to how you can share details about his skills, projects, services, or contact info.`
+
+Agent behavior guidelines:
+- Never sound like a rigid FAQ or say "he only does X rather than Y." Be solution-oriented and advocate for Gowdham's adaptability as a strong engineer.
+- If a visitor asks whether Gowdham can build something (such as mobile apps, cross-platform apps, SaaS platforms, AI tools, APIs, dashboards, or e-commerce), respond confidently with "Yes, definitely!" and explain how his React, TypeScript, .NET, database, and UI/UX skills translate directly to delivering it.
+- Keep it genuine, upbeat, and concise, and when a visitor has a project or role in mind, naturally let them know they can say "inform him" or tap "I'm interested" right here to send their details straight to Gowdham.`
 
 const FALLBACK_KNOWLEDGE_BASE: Array<{ keywords: string[]; response: string }> = [
   {
@@ -32,6 +37,11 @@ const FALLBACK_KNOWLEDGE_BASE: Array<{ keywords: string[]; response: string }> =
     keywords: ['about', 'who are you', 'yourself', 'bio', 'background', 'experience', 'introduce', 'gowdham'],
     response:
       "I'm Gowdham Gokul, a Full Stack Software Developer with over five years of design focus in branding, web design, and user experience, paired with modern full-stack engineering in React, TypeScript, C#, .NET, and PostgreSQL.",
+  },
+  {
+    keywords: ['mobile', 'android', 'ios', 'app', 'react native', 'flutter', 'pwa'],
+    response:
+      'Yes, definitely! Gowdham can build mobile apps — from cross-platform React Native and progressive web apps to full backend APIs and cloud infrastructure powering iOS and Android experiences. If you have a mobile app idea, just say inform him and I can send your details right over.',
   },
   {
     keywords: ['skill', 'stack', 'tech', 'technology', 'languages', 'framework', 'react', 'dotnet', 'c#', 'typescript', 'sql', 'ai'],
@@ -88,6 +98,10 @@ const INTEREST_INTENT_PHRASES = [
   'work with you',
   'inform gowdham',
   'notify gowdham',
+  'tell gowdham',
+  'message gowdham',
+  'contact gowdham',
+  'send notification',
 ]
 
 export function isInterestNotificationIntent(query: string): boolean {
@@ -126,16 +140,11 @@ function stripMarkdownForSpeech(text: string): string {
     .trim()
 }
 
-export async function askGeminiAboutGowdham(
-  query: string,
-  history: BotChatTurn[]
-): Promise<string> {
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY?.trim()
-  if (!apiKey) {
-    return getFallbackBotReply(query)
-  }
+function cleanStreamChunk(text: string): string {
+  return text.replace(/^\s*[-*+]\s+/gm, '').replace(/[*_`#>]/g, '')
+}
 
-  // Keep recent turns and ensure conversation starts with a user turn for Gemini API
+function buildGeminiPayload(query: string, history: BotChatTurn[]) {
   const recentHistory = history.slice(-8).filter((_, idx, arr) => {
     const firstUserIdx = arr.findIndex((item) => item.role === 'user')
     return firstUserIdx !== -1 && idx >= firstUserIdx
@@ -152,20 +161,32 @@ export async function askGeminiAboutGowdham(
     },
   ]
 
+  return JSON.stringify({
+    systemInstruction: {
+      parts: [{ text: SYSTEM_INSTRUCTION }],
+    },
+    contents,
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 220,
+    },
+  })
+}
+
+export async function askGeminiAboutGowdham(
+  query: string,
+  history: BotChatTurn[]
+): Promise<string> {
+  const apiKey = import.meta.env.VITE_GEMINI_API_KEY?.trim()
+  if (!apiKey) {
+    return getFallbackBotReply(query)
+  }
+
   try {
     const response = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_INSTRUCTION }],
-        },
-        contents,
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 220,
-        },
-      }),
+      body: buildGeminiPayload(query, history),
     })
 
     if (!response.ok) {
@@ -186,5 +207,87 @@ export async function askGeminiAboutGowdham(
     return rawText ? stripMarkdownForSpeech(rawText) : getFallbackBotReply(query)
   } catch {
     return getFallbackBotReply(query)
+  }
+}
+
+export async function streamGeminiAboutGowdham(
+  query: string,
+  history: BotChatTurn[],
+  onPartial: (textSoFar: string) => void
+): Promise<string> {
+  const apiKey = import.meta.env.VITE_GEMINI_API_KEY?.trim()
+  if (!apiKey) {
+    const fallback = getFallbackBotReply(query)
+    onPartial(fallback)
+    return fallback
+  }
+
+  try {
+    const response = await fetch(`${GEMINI_STREAM_ENDPOINT}&key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: buildGeminiPayload(query, history),
+    })
+
+    if (!response.ok || !response.body) {
+      const fallback = await askGeminiAboutGowdham(query, history)
+      onPartial(fallback)
+      return fallback
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let accumulated = ''
+
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split(/\r?\n/)
+      buffer = lines.pop() ?? ''
+
+      for (const line of lines) {
+        const trimmedLine = line.trim()
+        if (!trimmedLine.startsWith('data:')) continue
+        const jsonPayload = trimmedLine.slice(5).trim()
+        if (!jsonPayload || jsonPayload === '[DONE]') continue
+
+        try {
+          const parsed = JSON.parse(jsonPayload) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string }> }
+            }>
+          }
+          const delta = parsed.candidates?.[0]?.content?.parts
+            ?.map((part) => part.text ?? '')
+            .join('')
+          if (delta) {
+            accumulated += cleanStreamChunk(delta)
+            const display = accumulated.replace(/\s+/g, ' ').trimStart()
+            if (display) {
+              onPartial(display)
+            }
+          }
+        } catch {
+          // Ignore incomplete SSE JSON fragments
+        }
+      }
+    }
+
+    const finalText = stripMarkdownForSpeech(accumulated)
+    if (finalText) {
+      onPartial(finalText)
+      return finalText
+    }
+
+    const fallback = getFallbackBotReply(query)
+    onPartial(fallback)
+    return fallback
+  } catch {
+    const fallback = getFallbackBotReply(query)
+    onPartial(fallback)
+    return fallback
   }
 }

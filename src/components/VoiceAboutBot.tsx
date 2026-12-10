@@ -1,14 +1,53 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { CheckCircle2, Copy, Mail, Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
+import { CheckCircle2, Copy, Mail, Mic, MicOff, Radio, Send, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import avatarPortrait from '../assets/avatar-portrait.png'
-import { askGeminiAboutGowdham, isInterestNotificationIntent } from '../services/geminiAboutBot'
+import { isInterestNotificationIntent, streamGeminiAboutGowdham } from '../services/geminiAboutBot'
 import { buildMailtoFallback, sendInterestNotification } from '../services/notifyGowdham'
 
 type ChatMessage = {
   id: string
   role: 'bot' | 'user'
   text: string
+}
+
+type NotifyVoiceStep = 'name' | 'email' | 'details' | 'review' | null
+
+function extractSpokenName(spoken: string): string {
+  const cleaned = spoken
+    .replace(/^(hi|hello|hey)[,.\s]+/i, '')
+    .replace(/^(my name is|i am|i'm|im|this is|it's|its|call me)\s+/i, '')
+    .replace(/[.!?,]+$/g, '')
+    .trim()
+  if (!cleaned) return spoken.trim()
+  return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase())
+}
+
+function normalizeSpokenEmail(spoken: string): string {
+  return spoken
+    .replace(/^(my email is|my email address is|email is|it's|its)\s+/i, '')
+    .toLowerCase()
+    .replace(/\bat\s+the\s+rate\b/g, '@')
+    .replace(/\bat\b/g, '@')
+    .replace(/\bdot\b/g, '.')
+    .replace(/\bunderscore\b|\bunder score\b/g, '_')
+    .replace(/\bdash\b|\bhyphen\b/g, '-')
+    .replace(/\s+/g, '')
+    .replace(/[,;!?]+$/g, '')
+}
+
+function inferInterestFromText(spoken: string): string | null {
+  const lower = spoken.toLowerCase()
+  if (/\b(hire|hiring|job|role|position|recruit|interview|full[- ]?time|internship)\b/.test(lower)) {
+    return 'Hiring / Job Role'
+  }
+  if (/\b(freelance|project|build|app|website|client|landing|saas)\b/.test(lower)) {
+    return 'Freelance Project'
+  }
+  if (/\b(collab|collaborate|collaboration|partner|team)\b/.test(lower)) {
+    return 'Collaboration'
+  }
+  return null
 }
 
 type SpeechRecognitionResultEvent = {
@@ -48,8 +87,7 @@ const INTEREST_OPTIONS = ['Hiring / Job Role', 'Freelance Project', 'Collaborati
 const INITIAL_GREETING =
   "Hi! I'm Gowdham's voice assistant. Tap the mic and ask me about my background, tech stack, services, or projects — or pick a topic below."
 
-const NOTIFY_PROMPT_SPEECH =
-  "Great! I'd love to inform Gowdham right away. Please share your name, email, and a short note below so I can send your details to him."
+const NOTIFY_ASK_NAME_SPEECH = "Sure! First, what's your name?"
 
 function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
   if (typeof window === 'undefined') return null
@@ -116,6 +154,7 @@ export function VoiceAboutBot({
   const [isThinking, setIsThinking] = useState(false)
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null)
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(true)
+  const [isLiveMode, setIsLiveMode] = useState(false)
   const [voiceError, setVoiceError] = useState<string | null>(null)
   const [showNotifyForm, setShowNotifyForm] = useState(false)
   const [visitorName, setVisitorName] = useState('')
@@ -125,40 +164,127 @@ export function VoiceAboutBot({
   const [isSendingNotify, setIsSendingNotify] = useState(false)
   const [notifyError, setNotifyError] = useState<string | null>(null)
   const [copiedFallback, setCopiedFallback] = useState(false)
+  const [notifyVoiceStep, setNotifyVoiceStep] = useState<NotifyVoiceStep>(null)
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null)
   const listEndRef = useRef<HTMLDivElement | null>(null)
   const hasGreetedRef = useRef(false)
+  const isOpenRef = useRef(isOpen)
+  const isLiveModeRef = useRef(isLiveMode)
+  const showNotifyFormRef = useRef(showNotifyForm)
+  const notifyVoiceStepRef = useRef<NotifyVoiceStep>(notifyVoiceStep)
+  const reRecordOnlyRef = useRef(false)
+  const speechSessionRef = useRef(0)
+  const streamDoneRef = useRef(true)
+  const startListeningRef = useRef<() => void>(() => {})
   const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
   const recognitionSupported = getSpeechRecognitionCtor() !== null
+
+  useEffect(() => {
+    isOpenRef.current = isOpen
+  }, [isOpen])
+
+  useEffect(() => {
+    isLiveModeRef.current = isLiveMode
+  }, [isLiveMode])
+
+  useEffect(() => {
+    showNotifyFormRef.current = showNotifyForm
+  }, [showNotifyForm])
+
+  useEffect(() => {
+    notifyVoiceStepRef.current = notifyVoiceStep
+  }, [notifyVoiceStep])
 
   const isSpeaking = speakingMessageId !== null
 
   const stopSpeaking = useCallback(() => {
+    speechSessionRef.current += 1
     if (speechSupported) {
       window.speechSynthesis.cancel()
     }
     setSpeakingMessageId(null)
   }, [speechSupported])
 
-  const speakText = useCallback(
-    (text: string, messageId: string = 'active') => {
-      if (!isVoiceEnabled || !speechSupported) return
+  const triggerLiveContinue = useCallback(() => {
+    const activeNotifyPrompt =
+      showNotifyFormRef.current &&
+      (notifyVoiceStepRef.current === 'name' ||
+        notifyVoiceStepRef.current === 'email' ||
+        notifyVoiceStepRef.current === 'details')
 
-      window.speechSynthesis.cancel()
-      const utterance = new SpeechSynthesisUtterance(text)
+    if (activeNotifyPrompt && isOpenRef.current && recognitionSupported) {
+      window.setTimeout(() => {
+        if (isOpenRef.current && showNotifyFormRef.current && notifyVoiceStepRef.current !== 'review') {
+          startListeningRef.current()
+        }
+      }, 220)
+      return
+    }
+
+    if (isLiveModeRef.current && isOpenRef.current && !showNotifyFormRef.current) {
+      window.setTimeout(() => {
+        if (isLiveModeRef.current && isOpenRef.current && !showNotifyFormRef.current) {
+          startListeningRef.current()
+        }
+      }, 220)
+    }
+  }, [recognitionSupported])
+
+  const queueSpeechChunk = useCallback(
+    (text: string, messageId: string, sessionId: number) => {
+      const clean = text.trim()
+      if (!clean || !isVoiceEnabled || !speechSupported) {
+        return
+      }
+
+      const utterance = new SpeechSynthesisUtterance(clean)
       const preferredVoice = pickPreferredVoice(window.speechSynthesis.getVoices())
       if (preferredVoice) {
         utterance.voice = preferredVoice
       }
-      utterance.rate = 1.02
+      utterance.rate = 1.04
       utterance.pitch = 1
-      utterance.onstart = () => setSpeakingMessageId(messageId)
-      utterance.onend = () => setSpeakingMessageId(null)
-      utterance.onerror = () => setSpeakingMessageId(null)
+      utterance.onstart = () => {
+        if (speechSessionRef.current === sessionId) {
+          setSpeakingMessageId(messageId)
+        }
+      }
+      utterance.onend = () => {
+        if (speechSessionRef.current !== sessionId) return
+        if (
+          streamDoneRef.current &&
+          !window.speechSynthesis.speaking &&
+          !window.speechSynthesis.pending
+        ) {
+          setSpeakingMessageId(null)
+          triggerLiveContinue()
+        }
+      }
+      utterance.onerror = () => {
+        if (speechSessionRef.current === sessionId) {
+          setSpeakingMessageId(null)
+        }
+      }
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume()
+      }
       window.speechSynthesis.speak(utterance)
     },
-    [isVoiceEnabled, speechSupported]
+    [isVoiceEnabled, speechSupported, triggerLiveContinue]
+  )
+
+  const speakText = useCallback(
+    (text: string, messageId: string = 'active') => {
+      if (!isVoiceEnabled || !speechSupported) return
+
+      speechSessionRef.current += 1
+      streamDoneRef.current = true
+      const sessionId = speechSessionRef.current
+      window.speechSynthesis.cancel()
+      queueSpeechChunk(text, messageId, sessionId)
+    },
+    [isVoiceEnabled, queueSpeechChunk, speechSupported]
   )
 
   const openNotifyFlow = useCallback(
@@ -166,7 +292,7 @@ export function VoiceAboutBot({
       const botMsg: ChatMessage = {
         id: `b-notify-${Date.now()}`,
         role: 'bot',
-        text: NOTIFY_PROMPT_SPEECH,
+        text: NOTIFY_ASK_NAME_SPEECH,
       }
       setMessages((prev) => {
         const next = [...prev]
@@ -178,13 +304,92 @@ export function VoiceAboutBot({
       })
       setNotifyError(null)
       setShowNotifyForm(true)
-      if (userTriggerText && visitorDetails.trim() === '') {
-        setVisitorDetails(userTriggerText)
+      reRecordOnlyRef.current = false
+      const initialStep: NotifyVoiceStep = recognitionSupported ? 'name' : 'review'
+      notifyVoiceStepRef.current = initialStep
+      setNotifyVoiceStep(initialStep)
+      if (isVoiceEnabled && speechSupported) {
+        speakText(NOTIFY_ASK_NAME_SPEECH, botMsg.id)
+      } else if (recognitionSupported) {
+        window.setTimeout(() => startListeningRef.current(), 150)
       }
-      speakText(NOTIFY_PROMPT_SPEECH, botMsg.id)
     },
-    [speakText, visitorDetails]
+    [isVoiceEnabled, recognitionSupported, speakText, speechSupported]
   )
+
+  const handleNotifyVoiceAnswer = useCallback(
+    (spoken: string) => {
+      const step = notifyVoiceStepRef.current
+      if (!step || step === 'review') return
+
+      const isSingleFieldEdit = reRecordOnlyRef.current
+      let displayUserText = spoken
+      let nextStep: NotifyVoiceStep = 'review'
+      let botPrompt = ''
+
+      if (step === 'name') {
+        const parsedName = extractSpokenName(spoken)
+        setVisitorName(parsedName)
+        displayUserText = parsedName
+        if (isSingleFieldEdit) {
+          nextStep = 'review'
+          botPrompt = `Updated your name to ${parsedName}. You can edit any field below or tap Send Notification.`
+        } else {
+          nextStep = 'email'
+          botPrompt = `Nice to meet you, ${parsedName}! What's your email address?`
+        }
+      } else if (step === 'email') {
+        const parsedEmail = normalizeSpokenEmail(spoken)
+        setVisitorEmail(parsedEmail)
+        displayUserText = parsedEmail
+        if (isSingleFieldEdit) {
+          nextStep = 'review'
+          botPrompt = `Updated your email to ${parsedEmail}. Edit anything below if needed, or tap Send Notification.`
+        } else {
+          nextStep = 'details'
+          botPrompt = 'Got it! What role, project, or message would you like to tell Gowdham?'
+        }
+      } else if (step === 'details') {
+        setVisitorDetails(spoken)
+        const inferred = inferInterestFromText(spoken)
+        if (inferred) {
+          setVisitorInterest(inferred)
+        }
+        nextStep = 'review'
+        botPrompt =
+          "All set! I've filled in your details below. Feel free to edit any field to correct it, then tap Send Notification."
+      }
+
+      reRecordOnlyRef.current = false
+      notifyVoiceStepRef.current = nextStep
+      setNotifyVoiceStep(nextStep)
+
+      const botMsg: ChatMessage = {
+        id: `b-step-${Date.now() + 1}`,
+        role: 'bot',
+        text: botPrompt,
+      }
+      setMessages((prev) => [
+        ...prev,
+        { id: `u-step-${Date.now()}`, role: 'user', text: displayUserText },
+        botMsg,
+      ])
+
+      if (isVoiceEnabled && speechSupported) {
+        speakText(botPrompt, botMsg.id)
+      } else if (nextStep !== 'review' && recognitionSupported) {
+        window.setTimeout(() => startListeningRef.current(), 150)
+      }
+    },
+    [isVoiceEnabled, recognitionSupported, speakText, speechSupported]
+  )
+
+  const startFieldVoiceEdit = (field: 'name' | 'email' | 'details') => {
+    reRecordOnlyRef.current = true
+    notifyVoiceStepRef.current = field
+    setNotifyVoiceStep(field)
+    startListeningRef.current()
+  }
 
   const submitQuery = useCallback(
     async (rawQuery: string) => {
@@ -201,20 +406,82 @@ export function VoiceAboutBot({
       }
 
       const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: trimmed }
+      const botMsgId = `b-${Date.now() + 1}`
       const historySnapshot = messages
       setMessages((prev) => [...prev, userMsg])
       setIsThinking(true)
 
+      speechSessionRef.current += 1
+      streamDoneRef.current = false
+      const sessionId = speechSessionRef.current
+      if (speechSupported) {
+        window.speechSynthesis.cancel()
+      }
+
+      const upsertBotMessage = (text: string) => {
+        setMessages((prev) =>
+          prev.some((m) => m.id === botMsgId)
+            ? prev.map((m) => (m.id === botMsgId ? { ...m, text } : m))
+            : [...prev, { id: botMsgId, role: 'bot', text }]
+        )
+      }
+
+      let spokenOffset = 0
+
       try {
-        const reply = await askGeminiAboutGowdham(trimmed, historySnapshot)
-        const botMsg: ChatMessage = { id: `b-${Date.now() + 1}`, role: 'bot', text: reply }
-        setMessages((prev) => [...prev, botMsg])
-        speakText(reply, botMsg.id)
+        const finalReply = await streamGeminiAboutGowdham(
+          trimmed,
+          historySnapshot,
+          (textSoFar) => {
+            if (!isOpenRef.current) return
+            setIsThinking(false)
+            upsertBotMessage(textSoFar)
+
+            // Stream sentence-by-sentence into speech synthesis for low-latency voice replies
+            const unspoken = textSoFar.slice(spokenOffset)
+            const sentenceMatch = unspoken.match(/^([\s\S]*?[.!?])\s+([\s\S]*)$/)
+            if (sentenceMatch && sentenceMatch[1].trim().length >= 16) {
+              const sentence = sentenceMatch[1].trim()
+              spokenOffset += sentenceMatch[1].length
+              queueSpeechChunk(sentence, botMsgId, sessionId)
+            }
+          }
+        )
+
+        if (!isOpenRef.current) return
+        streamDoneRef.current = true
+        upsertBotMessage(finalReply)
+
+        if (!isVoiceEnabled || !speechSupported) {
+          setSpeakingMessageId(null)
+          triggerLiveContinue()
+          return
+        }
+
+        const remainingTail = finalReply.slice(spokenOffset).trim()
+        if (remainingTail) {
+          queueSpeechChunk(remainingTail, botMsgId, sessionId)
+        } else if (
+          !window.speechSynthesis.speaking &&
+          !window.speechSynthesis.pending
+        ) {
+          setSpeakingMessageId(null)
+          triggerLiveContinue()
+        }
       } finally {
+        streamDoneRef.current = true
         setIsThinking(false)
       }
     },
-    [isThinking, messages, openNotifyFlow, speakText]
+    [
+      isThinking,
+      isVoiceEnabled,
+      messages,
+      openNotifyFlow,
+      queueSpeechChunk,
+      speechSupported,
+      triggerLiveContinue,
+    ]
   )
 
   const handleNotifySubmit = async (e: FormEvent) => {
@@ -254,6 +521,8 @@ export function VoiceAboutBot({
       }
       setMessages((prev) => [...prev, botMsg])
       setShowNotifyForm(false)
+      notifyVoiceStepRef.current = null
+      setNotifyVoiceStep(null)
       setVisitorName('')
       setVisitorEmail('')
       setVisitorDetails('')
@@ -293,23 +562,27 @@ export function VoiceAboutBot({
     recognition.maxAlternatives = 1
 
     let finalTranscript = ''
+    let latestInterim = ''
 
     recognition.onstart = () => {
       setIsListening(true)
     }
 
     recognition.onresult = (event) => {
+      let finals = ''
       let interim = ''
       for (let i = 0; i < event.results.length; i++) {
         const result = event.results[i]
         const text = result[0]?.transcript ?? ''
         if (result.isFinal) {
-          finalTranscript += `${text} `
+          finals += `${text} `
         } else {
           interim += text
         }
       }
-      setInterimTranscript(interim.trim())
+      finalTranscript = finals.trim()
+      latestInterim = interim.trim()
+      setInterimTranscript(latestInterim || finalTranscript)
     }
 
     recognition.onerror = (event) => {
@@ -325,9 +598,18 @@ export function VoiceAboutBot({
     recognition.onend = () => {
       setIsListening(false)
       setInterimTranscript('')
-      const spoken = finalTranscript.trim()
+      const spoken = (finalTranscript || latestInterim).trim()
       if (spoken) {
-        submitQuery(spoken)
+        if (
+          showNotifyFormRef.current &&
+          (notifyVoiceStepRef.current === 'name' ||
+            notifyVoiceStepRef.current === 'email' ||
+            notifyVoiceStepRef.current === 'details')
+        ) {
+          handleNotifyVoiceAnswer(spoken)
+        } else {
+          submitQuery(spoken)
+        }
       }
     }
 
@@ -338,13 +620,21 @@ export function VoiceAboutBot({
       setIsListening(false)
       setVoiceError('Unable to start microphone. Please try again.')
     }
-  }, [stopSpeaking, submitQuery])
+  }, [handleNotifyVoiceAnswer, stopSpeaking, submitQuery])
+
+  useEffect(() => {
+    startListeningRef.current = startListening
+  }, [startListening])
 
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, interimTranscript, isOpen, isThinking, showNotifyForm])
 
   const handleClose = useCallback(() => {
+    isOpenRef.current = false
+    setIsLiveMode(false)
+    notifyVoiceStepRef.current = null
+    setNotifyVoiceStep(null)
     recognitionRef.current?.abort()
     setIsListening(false)
     stopSpeaking()
@@ -353,8 +643,12 @@ export function VoiceAboutBot({
 
   useEffect(() => {
     if (isOpen && !hasGreetedRef.current) {
-      hasGreetedRef.current = true
-      speakText(INITIAL_GREETING, 'welcome')
+      const timer = window.setTimeout(() => {
+        if (!isOpenRef.current || hasGreetedRef.current) return
+        hasGreetedRef.current = true
+        speakText(INITIAL_GREETING, 'welcome')
+      }, 60)
+      return () => window.clearTimeout(timer)
     }
     if (!isOpen) {
       recognitionRef.current?.abort()
@@ -372,6 +666,20 @@ export function VoiceAboutBot({
       }
     }
   }, [])
+
+  const toggleLiveMode = () => {
+    if (!recognitionSupported) {
+      setVoiceError('Live voice mode requires browser speech recognition support.')
+      return
+    }
+    const next = !isLiveMode
+    setIsLiveMode(next)
+    if (next && !isListening && !isSpeaking && !isThinking) {
+      startListening()
+    } else if (!next && isListening) {
+      stopListening()
+    }
+  }
 
   const toggleVoiceOutput = () => {
     if (isVoiceEnabled) {
@@ -419,12 +727,30 @@ export function VoiceAboutBot({
                       ? 'Thinking...'
                       : isSpeaking
                         ? 'Speaking...'
-                        : 'Powered by Gemini AI'}
+                        : isLiveMode
+                          ? 'Live Voice Agent Active'
+                          : 'Real-time Gemini Voice AI'}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5">
+              {recognitionSupported && (
+                <button
+                  type="button"
+                  onClick={toggleLiveMode}
+                  aria-label={isLiveMode ? 'Disable hands-free live voice mode' : 'Enable hands-free live voice mode'}
+                  title={isLiveMode ? 'Live Voice Mode: ON' : 'Live Voice Mode: OFF'}
+                  className={`flex h-8 items-center gap-1 rounded-full border px-2 text-[10px] font-medium uppercase tracking-wider transition ${
+                    isLiveMode
+                      ? 'border-[#FF4FD8] bg-[#B600A8]/35 text-white shadow-[0_0_12px_rgba(182,0,168,0.5)]'
+                      : 'border-white/15 bg-white/5 text-[#D7E2EA]/80 hover:border-white/35 hover:text-white'
+                  }`}
+                >
+                  <Radio className={`h-3 w-3 ${isLiveMode ? 'animate-pulse text-[#FF4FD8]' : ''}`} />
+                  <span>Live</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={toggleVoiceOutput}
@@ -520,37 +846,115 @@ export function VoiceAboutBot({
                 onSubmit={handleNotifySubmit}
                 className="space-y-2.5 rounded-2xl border border-[#B600A8]/45 bg-white/[0.06] p-3.5 text-xs"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E879F9]">
                     <Mail className="h-3.5 w-3.5" />
                     Inform Gowdham
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowNotifyForm(false)}
-                    className="text-[10px] uppercase tracking-wider text-white/55 hover:text-white"
-                  >
-                    Cancel
-                  </button>
+                  <div className="flex items-center gap-2.5">
+                    {notifyVoiceStep && notifyVoiceStep !== 'review' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopListening()
+                          notifyVoiceStepRef.current = 'review'
+                          setNotifyVoiceStep('review')
+                        }}
+                        className="text-[10px] uppercase tracking-wider text-[#E879F9] hover:text-white"
+                      >
+                        Edit manually
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopListening()
+                        notifyVoiceStepRef.current = null
+                        setNotifyVoiceStep(null)
+                        setShowNotifyForm(false)
+                      }}
+                      className="text-[10px] uppercase tracking-wider text-white/55 hover:text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
 
-                <input
-                  type="text"
-                  required
-                  value={visitorName}
-                  onChange={(e) => setVisitorName(e.target.value)}
-                  placeholder="Your name *"
-                  className="h-9 w-full rounded-xl border border-white/15 bg-black/40 px-3 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none"
-                />
+                <p className="text-[10px] text-[#D7E2EA]/70">
+                  {notifyVoiceStep && notifyVoiceStep !== 'review'
+                    ? `Voice fill active (${notifyVoiceStep}) — speak now, or type to edit any field.`
+                    : 'Auto-filled from voice — edit any field to correct, or tap a field mic.'}
+                </p>
 
-                <input
-                  type="email"
-                  required
-                  value={visitorEmail}
-                  onChange={(e) => setVisitorEmail(e.target.value)}
-                  placeholder="Your email *"
-                  className="h-9 w-full rounded-xl border border-white/15 bg-black/40 px-3 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none"
-                />
+                <div className="relative flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    required
+                    value={visitorName}
+                    onChange={(e) => {
+                      setVisitorName(e.target.value)
+                      if (notifyVoiceStep === 'name') {
+                        stopListening()
+                        notifyVoiceStepRef.current = 'review'
+                        setNotifyVoiceStep('review')
+                      }
+                    }}
+                    placeholder="Your name *"
+                    className={`h-9 flex-1 rounded-xl border bg-black/40 px-3 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
+                      notifyVoiceStep === 'name' ? 'border-[#E879F9] shadow-[0_0_10px_rgba(232,121,249,0.25)]' : 'border-white/15'
+                    }`}
+                  />
+                  {recognitionSupported && (
+                    <button
+                      type="button"
+                      onClick={() => startFieldVoiceEdit('name')}
+                      title="Voice fill name"
+                      aria-label="Voice fill name"
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                        isListening && notifyVoiceStep === 'name'
+                          ? 'animate-pulse border-[#FF4FD8] bg-[#B600A8] text-white'
+                          : 'border-white/15 bg-black/40 text-[#E879F9] hover:border-[#E879F9]'
+                      }`}
+                    >
+                      <Mic className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="relative flex items-center gap-1.5">
+                  <input
+                    type="email"
+                    required
+                    value={visitorEmail}
+                    onChange={(e) => {
+                      setVisitorEmail(e.target.value)
+                      if (notifyVoiceStep === 'email') {
+                        stopListening()
+                        notifyVoiceStepRef.current = 'review'
+                        setNotifyVoiceStep('review')
+                      }
+                    }}
+                    placeholder="Your email *"
+                    className={`h-9 flex-1 rounded-xl border bg-black/40 px-3 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
+                      notifyVoiceStep === 'email' ? 'border-[#E879F9] shadow-[0_0_10px_rgba(232,121,249,0.25)]' : 'border-white/15'
+                    }`}
+                  />
+                  {recognitionSupported && (
+                    <button
+                      type="button"
+                      onClick={() => startFieldVoiceEdit('email')}
+                      title="Voice fill email"
+                      aria-label="Voice fill email"
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                        isListening && notifyVoiceStep === 'email'
+                          ? 'animate-pulse border-[#FF4FD8] bg-[#B600A8] text-white'
+                          : 'border-white/15 bg-black/40 text-[#E879F9] hover:border-[#E879F9]'
+                      }`}
+                    >
+                      <Mic className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
 
                 <div className="flex flex-wrap gap-1.5">
                   {INTEREST_OPTIONS.map((opt) => (
@@ -569,13 +973,39 @@ export function VoiceAboutBot({
                   ))}
                 </div>
 
-                <textarea
-                  rows={2}
-                  value={visitorDetails}
-                  onChange={(e) => setVisitorDetails(e.target.value)}
-                  placeholder="Role, project details, or phone/LinkedIn (optional)"
-                  className="w-full resize-none rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none"
-                />
+                <div className="relative flex items-start gap-1.5">
+                  <textarea
+                    rows={2}
+                    value={visitorDetails}
+                    onChange={(e) => {
+                      setVisitorDetails(e.target.value)
+                      if (notifyVoiceStep === 'details') {
+                        stopListening()
+                        notifyVoiceStepRef.current = 'review'
+                        setNotifyVoiceStep('review')
+                      }
+                    }}
+                    placeholder="Role, project details, or phone/LinkedIn (optional)"
+                    className={`w-full flex-1 resize-none rounded-xl border bg-black/40 px-3 py-2 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
+                      notifyVoiceStep === 'details' ? 'border-[#E879F9] shadow-[0_0_10px_rgba(232,121,249,0.25)]' : 'border-white/15'
+                    }`}
+                  />
+                  {recognitionSupported && (
+                    <button
+                      type="button"
+                      onClick={() => startFieldVoiceEdit('details')}
+                      title="Voice fill details"
+                      aria-label="Voice fill details"
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                        isListening && notifyVoiceStep === 'details'
+                          ? 'animate-pulse border-[#FF4FD8] bg-[#B600A8] text-white'
+                          : 'border-white/15 bg-black/40 text-[#E879F9] hover:border-[#E879F9]'
+                      }`}
+                    >
+                      <Mic className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
 
                 {notifyError && (
                   <div className="space-y-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-2 text-[11px] text-amber-200">

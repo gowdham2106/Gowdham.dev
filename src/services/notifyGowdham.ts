@@ -1,6 +1,5 @@
 export const NOTIFY_TARGET_EMAIL = '21gowtham06@gmail.com'
-const FORMSUBMIT_FORM_ID = 'a8977e5431b586fc3d79da9b4c525808'
-const FORMSUBMIT_AJAX_ENDPOINT = `https://formsubmit.co/ajax/${FORMSUBMIT_FORM_ID}`
+const FORMSUBMIT_AJAX_ENDPOINT = `https://formsubmit.co/ajax/${NOTIFY_TARGET_EMAIL}`
 
 export type VisitorInterestPayload = {
   name: string
