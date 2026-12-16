@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { CheckCircle2, Copy, Mail, Mic, MicOff, Radio, Send, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
+import { CheckCircle2, Mail, Mic, MicOff, Radio, Send, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import avatarPortrait from '../assets/avatar-portrait.png'
 import { isInterestNotificationIntent, streamGeminiAboutGowdham } from '../services/geminiAboutBot'
-import { buildMailtoFallback, sendInterestNotification } from '../services/notifyGowdham'
+import { enqueueAndDispatchNotification } from '../services/notifyGowdham'
 
 type ChatMessage = {
   id: string
@@ -50,6 +50,34 @@ function inferInterestFromText(spoken: string): string | null {
   return null
 }
 
+function extractNameAndEmailFromInput(text: string): { name?: string; email?: string } {
+  let email: string | undefined
+  const directEmailMatch = text.match(/([a-zA-Z0-9._%+-]+)\s*@\s*([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i)
+  if (directEmailMatch) {
+    email = `${directEmailMatch[1]}@${directEmailMatch[2]}`.toLowerCase()
+  } else {
+    const spokenEmailClause = text.match(/\b(?:email|mail)\s*(?:is|id|:|=)?\s*([a-zA-Z0-9._%+\s-]+\bat\b[a-zA-Z0-9.\s-]+\bdot\b[a-zA-Z]{2,})/i)
+    if (spokenEmailClause) {
+      const normalized = normalizeSpokenEmail(spokenEmailClause[1])
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+        email = normalized
+      }
+    }
+  }
+
+  let name: string | undefined
+  const nameBeforePhrase = text.match(/^([a-zA-Z][a-zA-Z .'-]{0,40}?)\s+is\s+my\s+name\b/i)
+  const nameAfterPhrase = text.match(
+    /\b(?:my name is|i am|i'm|im|this is|call me|name\s*[:=-])\s*([a-zA-Z][a-zA-Z .'-]{0,40}?)(?=\s+(?:and|my|email|mail)\b|[,;.]|$)/i
+  )
+  const rawName = nameBeforePhrase?.[1] || nameAfterPhrase?.[1]
+  if (rawName) {
+    name = extractSpokenName(rawName)
+  }
+
+  return { name, email }
+}
+
 type SpeechRecognitionResultEvent = {
   results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>
 }
@@ -87,7 +115,8 @@ const INTEREST_OPTIONS = ['Hiring / Job Role', 'Freelance Project', 'Collaborati
 const INITIAL_GREETING =
   "Hi! I'm Gowdham's voice assistant. Tap the mic and ask me about my background, tech stack, services, or projects — or pick a topic below."
 
-const NOTIFY_ASK_NAME_SPEECH = "Sure! First, what's your name?"
+const NOTIFY_ASK_NAME_SPEECH =
+  "Sure! Can you give me your name and email so I can let Gowdham know? First, what's your name?"
 
 function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
   if (typeof window === 'undefined') return null
@@ -161,9 +190,7 @@ export function VoiceAboutBot({
   const [visitorEmail, setVisitorEmail] = useState('')
   const [visitorInterest, setVisitorInterest] = useState(INTEREST_OPTIONS[0])
   const [visitorDetails, setVisitorDetails] = useState('')
-  const [isSendingNotify, setIsSendingNotify] = useState(false)
   const [notifyError, setNotifyError] = useState<string | null>(null)
-  const [copiedFallback, setCopiedFallback] = useState(false)
   const [notifyVoiceStep, setNotifyVoiceStep] = useState<NotifyVoiceStep>(null)
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null)
@@ -174,6 +201,7 @@ export function VoiceAboutBot({
   const showNotifyFormRef = useRef(showNotifyForm)
   const notifyVoiceStepRef = useRef<NotifyVoiceStep>(notifyVoiceStep)
   const reRecordOnlyRef = useRef(false)
+  const skipDetailsStepRef = useRef(false)
   const speechSessionRef = useRef(0)
   const streamDoneRef = useRef(true)
   const startListeningRef = useRef<() => void>(() => {})
@@ -289,6 +317,23 @@ export function VoiceAboutBot({
 
   const openNotifyFlow = useCallback(
     (userTriggerText?: string) => {
+      const cleanedTrigger = userTriggerText?.trim() ?? ''
+      const isGenericChipTrigger = /^i['’]?m interested\s*[—-]\s*inform gowdham$/i.test(cleanedTrigger)
+      const inferredInterest = cleanedTrigger ? inferInterestFromText(cleanedTrigger) : null
+      const hasProjectContext =
+        Boolean(cleanedTrigger) &&
+        !isGenericChipTrigger &&
+        (Boolean(inferredInterest) ||
+          /\b(app|website|site|project|help|build|develop|role|job|hire)\b/i.test(cleanedTrigger))
+
+      if (inferredInterest) {
+        setVisitorInterest(inferredInterest)
+      }
+      if (hasProjectContext) {
+        setVisitorDetails(cleanedTrigger)
+      }
+      skipDetailsStepRef.current = hasProjectContext
+
       const botMsg: ChatMessage = {
         id: `b-notify-${Date.now()}`,
         role: 'bot',
@@ -296,8 +341,8 @@ export function VoiceAboutBot({
       }
       setMessages((prev) => {
         const next = [...prev]
-        if (userTriggerText) {
-          next.push({ id: `u-${Date.now()}`, role: 'user', text: userTriggerText })
+        if (cleanedTrigger) {
+          next.push({ id: `u-${Date.now()}`, role: 'user', text: cleanedTrigger })
         }
         next.push(botMsg)
         return next
@@ -317,18 +362,44 @@ export function VoiceAboutBot({
     [isVoiceEnabled, recognitionSupported, speakText, speechSupported]
   )
 
+  const openNotifyFormFromGemini = useCallback((userTriggerText: string) => {
+    const inferredInterest = inferInterestFromText(userTriggerText)
+    if (inferredInterest) {
+      setVisitorInterest(inferredInterest)
+    }
+    if (userTriggerText.trim()) {
+      setVisitorDetails(userTriggerText.trim())
+    }
+    skipDetailsStepRef.current = true
+    setNotifyError(null)
+    setShowNotifyForm(true)
+    reRecordOnlyRef.current = false
+    const initialStep: NotifyVoiceStep = recognitionSupported ? 'name' : 'review'
+    notifyVoiceStepRef.current = initialStep
+    setNotifyVoiceStep(initialStep)
+  }, [recognitionSupported])
+
   const handleNotifyVoiceAnswer = useCallback(
     (spoken: string) => {
       const step = notifyVoiceStepRef.current
       if (!step || step === 'review') return
 
       const isSingleFieldEdit = reRecordOnlyRef.current
+      const inlineExtracted = extractNameAndEmailFromInput(spoken)
       let displayUserText = spoken
       let nextStep: NotifyVoiceStep = 'review'
       let botPrompt = ''
 
-      if (step === 'name') {
-        const parsedName = extractSpokenName(spoken)
+      if (step === 'name' && inlineExtracted.name && inlineExtracted.email) {
+        setVisitorName(inlineExtracted.name)
+        setVisitorEmail(inlineExtracted.email)
+        nextStep = skipDetailsStepRef.current ? 'review' : 'details'
+        botPrompt =
+          nextStep === 'review'
+            ? `Got it! I've filled in your name (${inlineExtracted.name}) and email (${inlineExtracted.email}) below. Review or edit anything if needed, then tap Send Notification.`
+            : `Got it, ${inlineExtracted.name}! I've filled in your name and email. What role, project, or message would you like to tell Gowdham?`
+      } else if (step === 'name') {
+        const parsedName = inlineExtracted.name || extractSpokenName(spoken)
         setVisitorName(parsedName)
         displayUserText = parsedName
         if (isSingleFieldEdit) {
@@ -339,12 +410,14 @@ export function VoiceAboutBot({
           botPrompt = `Nice to meet you, ${parsedName}! What's your email address?`
         }
       } else if (step === 'email') {
-        const parsedEmail = normalizeSpokenEmail(spoken)
+        const parsedEmail = inlineExtracted.email || normalizeSpokenEmail(spoken)
         setVisitorEmail(parsedEmail)
         displayUserText = parsedEmail
-        if (isSingleFieldEdit) {
+        if (isSingleFieldEdit || skipDetailsStepRef.current) {
           nextStep = 'review'
-          botPrompt = `Updated your email to ${parsedEmail}. Edit anything below if needed, or tap Send Notification.`
+          botPrompt = skipDetailsStepRef.current
+            ? `Got it! I've filled in your name, email, and request below. Edit anything if needed, then tap Send Notification.`
+            : `Updated your email to ${parsedEmail}. Edit anything below if needed, or tap Send Notification.`
         } else {
           nextStep = 'details'
           botPrompt = 'Got it! What role, project, or message would you like to tell Gowdham?'
@@ -391,6 +464,43 @@ export function VoiceAboutBot({
     startListeningRef.current()
   }
 
+  const sendNotificationNow = useCallback(
+    (override?: { name?: string; email?: string; details?: string }) => {
+      const nameToSend = (override?.name ?? visitorName).trim()
+      const emailToSend = (override?.email ?? visitorEmail).trim()
+      const detailsToSend = override?.details ?? visitorDetails
+
+      const queued = enqueueAndDispatchNotification({
+        name: nameToSend,
+        email: emailToSend,
+        interest: visitorInterest,
+        details: detailsToSend,
+      })
+
+      if (!queued.accepted) {
+        setNotifyError(queued.reason || 'Please check your name and email address.')
+        return
+      }
+
+      setNotifyError(null)
+      const confirmText = `Thank you for reaching out, ${nameToSend}! Your details have been received and Gowdham will get back to you soon.`
+      const botMsg: ChatMessage = {
+        id: `b-sent-${Date.now()}`,
+        role: 'bot',
+        text: confirmText,
+      }
+      setMessages((prev) => [...prev, botMsg])
+      setShowNotifyForm(false)
+      notifyVoiceStepRef.current = null
+      setNotifyVoiceStep(null)
+      setVisitorName('')
+      setVisitorEmail('')
+      setVisitorDetails('')
+      speakText(confirmText, botMsg.id)
+    },
+    [speakText, visitorDetails, visitorEmail, visitorInterest, visitorName]
+  )
+
   const submitQuery = useCallback(
     async (rawQuery: string) => {
       const trimmed = rawQuery.trim()
@@ -399,6 +509,63 @@ export function VoiceAboutBot({
       setVoiceError(null)
       setInput('')
       setInterimTranscript('')
+
+      if (showNotifyFormRef.current) {
+        const isSendCommand = /^(send|send it|send notification|submit|confirm)$/i.test(trimmed)
+        if (isSendCommand && visitorName.trim() && visitorEmail.trim()) {
+          setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: trimmed }])
+          sendNotificationNow()
+          return
+        }
+
+        const inlineDetails = extractNameAndEmailFromInput(trimmed)
+        if (inlineDetails.name || inlineDetails.email) {
+          const nextName = inlineDetails.name || visitorName.trim()
+          const nextEmail = inlineDetails.email || visitorEmail.trim()
+          if (inlineDetails.name) setVisitorName(inlineDetails.name)
+          if (inlineDetails.email) setVisitorEmail(inlineDetails.email)
+
+          let nextStep: NotifyVoiceStep = 'review'
+          let botPrompt = ''
+          if (nextName && nextEmail) {
+            nextStep = skipDetailsStepRef.current || visitorDetails.trim() ? 'review' : 'details'
+            botPrompt =
+              nextStep === 'review'
+                ? `Got it! I've filled in your name (${nextName}) and email (${nextEmail}) below. Edit anything if needed, then tap Send Notification (or type "send") to email Gowdham.`
+                : `Got it, ${nextName}! I've filled in your email (${nextEmail}). What role, project, or message would you like to tell Gowdham?`
+          } else if (nextName) {
+            nextStep = 'email'
+            botPrompt = `Got it, ${nextName}! What's your email address?`
+          } else {
+            nextStep = 'name'
+            botPrompt = `Got your email (${nextEmail})! What's your name?`
+          }
+
+          notifyVoiceStepRef.current = nextStep
+          setNotifyVoiceStep(nextStep)
+          const botMsg: ChatMessage = {
+            id: `b-fill-${Date.now() + 1}`,
+            role: 'bot',
+            text: botPrompt,
+          }
+          setMessages((prev) => [
+            ...prev,
+            { id: `u-${Date.now()}`, role: 'user', text: trimmed },
+            botMsg,
+          ])
+          speakText(botPrompt, botMsg.id)
+          return
+        }
+
+        if (
+          notifyVoiceStepRef.current === 'name' ||
+          notifyVoiceStepRef.current === 'email' ||
+          notifyVoiceStepRef.current === 'details'
+        ) {
+          handleNotifyVoiceAnswer(trimmed)
+          return
+        }
+      }
 
       if (isInterestNotificationIntent(trimmed)) {
         openNotifyFlow(trimmed)
@@ -445,7 +612,8 @@ export function VoiceAboutBot({
               spokenOffset += sentenceMatch[1].length
               queueSpeechChunk(sentence, botMsgId, sessionId)
             }
-          }
+          },
+          () => openNotifyFormFromGemini(trimmed)
         )
 
         if (!isOpenRef.current) return
@@ -474,67 +642,26 @@ export function VoiceAboutBot({
       }
     },
     [
+      handleNotifyVoiceAnswer,
       isThinking,
       isVoiceEnabled,
       messages,
       openNotifyFlow,
+      openNotifyFormFromGemini,
       queueSpeechChunk,
+      sendNotificationNow,
       speechSupported,
+      speakText,
       triggerLiveContinue,
+      visitorDetails,
+      visitorEmail,
+      visitorName,
     ]
   )
 
-  const handleNotifySubmit = async (e: FormEvent) => {
+  const handleNotifySubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (!visitorName.trim() || !visitorEmail.trim() || isSendingNotify) return
-
-    setNotifyError(null)
-    setIsSendingNotify(true)
-
-    try {
-      const result = await sendInterestNotification({
-        name: visitorName,
-        email: visitorEmail,
-        interest: visitorInterest,
-        details: visitorDetails,
-      })
-
-      if (!result.ok) {
-        if (result.needsActivation) {
-          setNotifyError(
-            'Form activation pending: check 21gowtham06@gmail.com for the FormSubmit "Activate Form" email and click it once.'
-          )
-        } else {
-          setNotifyError(
-            result.message ||
-              'Could not send automatically right now. Use "Open Email App" below or try again.'
-          )
-        }
-        return
-      }
-
-      const confirmText = `Thanks, ${visitorName.trim()}! I've notified Gowdham by email with your ${visitorInterest.toLowerCase()} details. He'll reach out to you soon.`
-      const botMsg: ChatMessage = {
-        id: `b-sent-${Date.now()}`,
-        role: 'bot',
-        text: confirmText,
-      }
-      setMessages((prev) => [...prev, botMsg])
-      setShowNotifyForm(false)
-      notifyVoiceStepRef.current = null
-      setNotifyVoiceStep(null)
-      setVisitorName('')
-      setVisitorEmail('')
-      setVisitorDetails('')
-      speakText(confirmText, botMsg.id)
-    } catch (err) {
-      const reason = err instanceof Error && err.message ? ` (${err.message})` : ''
-      setNotifyError(
-        `Could not reach the mail service from this browser/network${reason}. Tap "Open Email App" or copy the details below.`
-      )
-    } finally {
-      setIsSendingNotify(false)
-    }
+    sendNotificationNow()
   }
 
   const stopListening = useCallback(() => {
@@ -729,7 +856,7 @@ export function VoiceAboutBot({
                         ? 'Speaking...'
                         : isLiveMode
                           ? 'Live Voice Agent Active'
-                          : 'Real-time Gemini Voice AI'}
+                          : ''}
                 </p>
               </div>
             </div>
@@ -1008,44 +1135,18 @@ export function VoiceAboutBot({
                 </div>
 
                 {notifyError && (
-                  <div className="space-y-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-2 text-[11px] text-amber-200">
-                    <p>{notifyError}</p>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <a
-                        href={buildMailtoFallback({
-                          name: visitorName,
-                          email: visitorEmail,
-                          interest: visitorInterest,
-                          details: visitorDetails,
-                        })}
-                        className="inline-flex items-center gap-1 font-medium text-[#E879F9] underline"
-                      >
-                        Open Email App
-                      </a>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const summary = `To: 21gowtham06@gmail.com\nName: ${visitorName}\nEmail: ${visitorEmail}\nInterest: ${visitorInterest}\nDetails: ${visitorDetails}`
-                          await navigator.clipboard?.writeText(summary)
-                          setCopiedFallback(true)
-                          window.setTimeout(() => setCopiedFallback(false), 2000)
-                        }}
-                        className="inline-flex items-center gap-1 font-medium text-white/80 underline hover:text-white"
-                      >
-                        <Copy className="h-3 w-3" />
-                        <span>{copiedFallback ? 'Copied!' : 'Copy Details'}</span>
-                      </button>
-                    </div>
-                  </div>
+                  <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                    {notifyError}
+                  </p>
                 )}
 
                 <button
                   type="submit"
-                  disabled={isSendingNotify || !visitorName.trim() || !visitorEmail.trim()}
+                  disabled={!visitorName.trim() || !visitorEmail.trim()}
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#B600A8] via-[#7621B0] to-[#BE4C00] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>{isSendingNotify ? 'Sending...' : 'Send Notification'}</span>
+                  <span>Send Notification</span>
                 </button>
               </form>
             )}

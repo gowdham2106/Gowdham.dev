@@ -13,6 +13,8 @@ import projectTwoAssistant from './assets/project-two-assistant.jpg'
 import projectTwoLanding from './assets/project-two-landing.jpg'
 import projectTwoVerification from './assets/project-two-verification.jpg'
 import { VoiceAboutBot, VoiceBotTrigger } from './components/VoiceAboutBot'
+import { getExperienceLabel } from './services/geminiAboutBot'
+import { initNotificationOutboxSync } from './services/notifyGowdham'
 
 type FadeInProps = {
   children: ReactNode
@@ -667,6 +669,10 @@ function App() {
   const [isBotOpen, setIsBotOpen] = useState(false)
   const heroRef = useRef<HTMLElement | null>(null)
   const projectSectionRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    return initNotificationOutboxSync()
+  }, [])
   const { scrollYProgress } = useScroll({
     target: projectSectionRef,
     offset: ['start start', 'end end'],
@@ -788,7 +794,7 @@ function App() {
 
           <div className="max-w-[540px] text-center">
             <AnimatedText
-              text="With more than five years of experience in design, i focus on branding, web design, and user experience, i truly enjoy working with businesses that aim to stand out and present their best image. Let's build something incredible together!"
+              text={`With ${getExperienceLabel()} of experience in full-stack development, web design, and user experience, I truly enjoy working with businesses that aim to stand out and present their best image. Let's build something incredible together!`}
               className="text-center text-[clamp(0.95rem,1.8vw,1.28rem)] font-medium leading-relaxed text-[#D7E2EA]"
             />
           </div>
