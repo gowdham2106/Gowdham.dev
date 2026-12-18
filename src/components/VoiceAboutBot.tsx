@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import avatarPortrait from '../assets/avatar-portrait.png'
 import { isInterestNotificationIntent, streamGeminiAboutGowdham } from '../services/geminiAboutBot'
 import { enqueueAndDispatchNotification } from '../services/notifyGowdham'
+import { MagneticButton } from './MagneticButton'
 
 type ChatMessage = {
   id: string
@@ -137,33 +138,46 @@ function pickPreferredVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoic
 
 export function VoiceBotTrigger({ onClick, isOpen }: { onClick: () => void; isOpen: boolean }) {
   return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      aria-label={isOpen ? 'Close voice assistant' : 'Open voice assistant about Gowdham'}
-      whileHover={{ scale: 1.04, y: -2 }}
-      whileTap={{ scale: 0.96 }}
-      transition={{ type: 'spring', stiffness: 360, damping: 16 }}
-      className="relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-full border border-white/20 uppercase tracking-[0.2em] text-white shadow-[0_4px_14px_rgba(181,1,167,0.3)]"
-      style={{
-        background: 'linear-gradient(123deg, #18011F 7%, #B600A8 37%, #7621B0 72%, #BE4C00 100%)',
-        boxShadow: '4px 4px 12px #7721B1 inset',
-        borderColor: 'rgba(255,255,255,0.8)',
-        borderWidth: '2px',
-        outline: '2px solid rgba(255,255,255,0.9)',
-        outlineOffset: '-3px',
-        padding: '0.55rem 1.25rem',
-      }}
-    >
-      <motion.span
-        aria-hidden="true"
-        animate={{ x: ['-130%', '220%'] }}
-        transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2.4, ease: 'easeInOut' }}
-        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/30 to-transparent"
-      />
-      <Mic className="relative h-3.5 w-3.5 shrink-0" />
-      <span className="relative text-[9px] font-medium sm:text-[10px] md:text-xs">Voice Bot</span>
-    </motion.button>
+    <AnimatePresence>
+      {!isOpen && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9, y: 18 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.9, y: 14 }}
+          transition={{ type: 'spring', stiffness: 320, damping: 20 }}
+          className="fixed bottom-4 right-4 z-40 sm:bottom-6 sm:right-6"
+        >
+          <MagneticButton glowIntensity="strong">
+            <motion.button
+              type="button"
+              onClick={onClick}
+              aria-label="Open voice assistant about Gowdham"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 16 }}
+              className="clay-accent-btn relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-full border border-white/25 uppercase tracking-[0.2em] text-white"
+              style={{
+                background: 'linear-gradient(123deg, #18011F 7%, #B600A8 37%, #7621B0 72%, #BE4C00 100%)',
+                borderColor: 'rgba(255,255,255,0.75)',
+                borderWidth: '2px',
+                outline: '2px solid rgba(255,255,255,0.85)',
+                outlineOffset: '-3px',
+                padding: '0.6rem 1.3rem',
+              }}
+            >
+              <motion.span
+                aria-hidden="true"
+                animate={{ x: ['-130%', '220%'] }}
+                transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2.4, ease: 'easeInOut' }}
+                className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+              />
+              <Mic className="relative h-3.5 w-3.5 shrink-0" />
+              <span className="relative text-[9px] font-medium sm:text-[10px] md:text-xs">Voice Bot</span>
+            </motion.button>
+          </MagneticButton>
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }
 
@@ -826,17 +840,17 @@ export function VoiceAboutBot({
           exit={{ opacity: 0, y: 20, scale: 0.94 }}
           transition={{ type: 'spring', stiffness: 320, damping: 24 }}
           aria-label="Gowdham Voice Assistant"
-          className="fixed bottom-4 right-4 z-50 flex h-[min(520px,calc(100vh-2rem))] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[26px] border border-white/20 bg-[#111115]/95 text-[#D7E2EA] shadow-[0_20px_60px_rgba(0,0,0,0.75),0_0_32px_rgba(182,0,168,0.22)] backdrop-blur-xl sm:bottom-6 sm:right-6 sm:w-[390px]"
+          className="clay-panel fixed bottom-4 right-4 z-50 flex h-[min(520px,calc(100vh-2rem))] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[32px] border border-white/15 bg-[#111115]/95 text-[#D7E2EA] backdrop-blur-xl sm:bottom-6 sm:right-6 sm:w-[390px]"
         >
           {/* Header */}
           <div
-            className="flex items-center justify-between border-b border-white/10 px-4 py-3"
+            className="flex items-center justify-between border-b border-white/10 px-4 py-3.5"
             style={{
               background: 'linear-gradient(120deg, rgba(24,1,31,0.92), rgba(118,33,176,0.35), rgba(190,76,0,0.22))',
             }}
           >
             <div className="flex items-center gap-3">
-              <div className="relative h-10 w-10 overflow-hidden rounded-full border border-white/30 bg-[#0C0C0C]">
+              <div className="clay-chip relative h-10 w-10 overflow-hidden rounded-full border border-white/25 bg-[#0C0C0C]">
                 <img src={avatarPortrait} alt="Gowdham AI avatar" className="h-full w-full object-cover" />
                 {(isListening || isSpeaking) && (
                   <span className="absolute inset-0 animate-ping rounded-full border-2 border-[#B600A8]/70" />
@@ -868,10 +882,10 @@ export function VoiceAboutBot({
                   onClick={toggleLiveMode}
                   aria-label={isLiveMode ? 'Disable hands-free live voice mode' : 'Enable hands-free live voice mode'}
                   title={isLiveMode ? 'Live Voice Mode: ON' : 'Live Voice Mode: OFF'}
-                  className={`flex h-8 items-center gap-1 rounded-full border px-2 text-[10px] font-medium uppercase tracking-wider transition ${
+                  className={`clay-chip flex h-8 items-center gap-1 rounded-full border px-2.5 text-[10px] font-medium uppercase tracking-wider transition ${
                     isLiveMode
-                      ? 'border-[#FF4FD8] bg-[#B600A8]/35 text-white shadow-[0_0_12px_rgba(182,0,168,0.5)]'
-                      : 'border-white/15 bg-white/5 text-[#D7E2EA]/80 hover:border-white/35 hover:text-white'
+                      ? 'border-[#FF4FD8]/70 bg-[#B600A8]/40 text-white'
+                      : 'border-white/15 bg-white/[0.07] text-[#D7E2EA]/80 hover:border-white/35 hover:text-white'
                   }`}
                 >
                   <Radio className={`h-3 w-3 ${isLiveMode ? 'animate-pulse text-[#FF4FD8]' : ''}`} />
@@ -883,7 +897,7 @@ export function VoiceAboutBot({
                 onClick={toggleVoiceOutput}
                 aria-label={isVoiceEnabled ? 'Mute voice replies' : 'Enable voice replies'}
                 title={isVoiceEnabled ? 'Mute voice replies' : 'Enable voice replies'}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#D7E2EA] transition hover:border-white/35 hover:text-white"
+                className="clay-chip flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.07] text-[#D7E2EA] transition hover:border-white/35 hover:text-white"
               >
                 {isVoiceEnabled ? <Volume2 className="h-4 w-4 text-[#E879F9]" /> : <VolumeX className="h-4 w-4 text-white/50" />}
               </button>
@@ -891,7 +905,7 @@ export function VoiceAboutBot({
                 type="button"
                 onClick={handleClose}
                 aria-label="Close voice chatbot"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#D7E2EA] transition hover:border-white/35 hover:text-white"
+                className="clay-chip flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.07] text-[#D7E2EA] transition hover:border-white/35 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -920,10 +934,10 @@ export function VoiceAboutBot({
             {messages.map((msg) => (
               <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 ${
+                  className={`max-w-[85%] rounded-[22px] px-4 py-2.5 ${
                     msg.role === 'user'
-                      ? 'rounded-br-sm bg-gradient-to-r from-[#B600A8] to-[#7621B0] text-white'
-                      : 'rounded-bl-sm border border-white/10 bg-white/[0.06] text-[#D7E2EA]'
+                      ? 'clay-bubble-user rounded-br-md bg-gradient-to-r from-[#B600A8] to-[#7621B0] text-white'
+                      : 'clay-bubble-bot rounded-bl-md border border-white/10 bg-[#18181f] text-[#D7E2EA]'
                   }`}
                 >
                   <p>{msg.text}</p>
@@ -943,7 +957,7 @@ export function VoiceAboutBot({
 
             {interimTranscript && (
               <div className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-br-sm border border-[#B600A8]/50 bg-[#B600A8]/20 px-3.5 py-2 text-white/80 italic">
+                <div className="clay-bubble-user max-w-[85%] rounded-[22px] rounded-br-md border border-[#B600A8]/50 bg-[#B600A8]/25 px-4 py-2 text-white/85 italic">
                   {interimTranscript}...
                 </div>
               </div>
@@ -951,7 +965,7 @@ export function VoiceAboutBot({
 
             {isThinking && (
               <div className="flex justify-start">
-                <div className="rounded-2xl rounded-bl-sm border border-white/10 bg-white/[0.06] px-3.5 py-2.5 text-[#D7E2EA]/75">
+                <div className="clay-bubble-bot rounded-[22px] rounded-bl-md border border-white/10 bg-[#18181f] px-4 py-2.5 text-[#D7E2EA]/75">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E879F9] [animation-delay:-0.2s]" />
                     <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E879F9] [animation-delay:-0.1s]" />
@@ -962,7 +976,7 @@ export function VoiceAboutBot({
             )}
 
             {voiceError && (
-              <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+              <p className="clay-bubble-bot rounded-2xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2 text-[11px] text-amber-200">
                 {voiceError}
               </p>
             )}
@@ -971,7 +985,7 @@ export function VoiceAboutBot({
             {showNotifyForm && (
               <form
                 onSubmit={handleNotifySubmit}
-                className="space-y-2.5 rounded-2xl border border-[#B600A8]/45 bg-white/[0.06] p-3.5 text-xs"
+                className="clay-surface space-y-3 rounded-[26px] border border-[#B600A8]/40 bg-[#181820] p-4 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E879F9]">
@@ -1027,8 +1041,8 @@ export function VoiceAboutBot({
                       }
                     }}
                     placeholder="Your name *"
-                    className={`h-9 flex-1 rounded-xl border bg-black/40 px-3 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
-                      notifyVoiceStep === 'name' ? 'border-[#E879F9] shadow-[0_0_10px_rgba(232,121,249,0.25)]' : 'border-white/15'
+                    className={`clay-input h-10 flex-1 rounded-2xl border bg-[#0f0f14] px-3.5 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
+                      notifyVoiceStep === 'name' ? 'border-[#E879F9]' : 'border-white/10'
                     }`}
                   />
                   {recognitionSupported && (
@@ -1037,10 +1051,10 @@ export function VoiceAboutBot({
                       onClick={() => startFieldVoiceEdit('name')}
                       title="Voice fill name"
                       aria-label="Voice fill name"
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                      className={`clay-chip flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border transition ${
                         isListening && notifyVoiceStep === 'name'
                           ? 'animate-pulse border-[#FF4FD8] bg-[#B600A8] text-white'
-                          : 'border-white/15 bg-black/40 text-[#E879F9] hover:border-[#E879F9]'
+                          : 'border-white/10 bg-[#14141b] text-[#E879F9] hover:border-[#E879F9]'
                       }`}
                     >
                       <Mic className="h-3.5 w-3.5" />
@@ -1062,8 +1076,8 @@ export function VoiceAboutBot({
                       }
                     }}
                     placeholder="Your email *"
-                    className={`h-9 flex-1 rounded-xl border bg-black/40 px-3 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
-                      notifyVoiceStep === 'email' ? 'border-[#E879F9] shadow-[0_0_10px_rgba(232,121,249,0.25)]' : 'border-white/15'
+                    className={`clay-input h-10 flex-1 rounded-2xl border bg-[#0f0f14] px-3.5 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
+                      notifyVoiceStep === 'email' ? 'border-[#E879F9]' : 'border-white/10'
                     }`}
                   />
                   {recognitionSupported && (
@@ -1072,10 +1086,10 @@ export function VoiceAboutBot({
                       onClick={() => startFieldVoiceEdit('email')}
                       title="Voice fill email"
                       aria-label="Voice fill email"
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                      className={`clay-chip flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border transition ${
                         isListening && notifyVoiceStep === 'email'
                           ? 'animate-pulse border-[#FF4FD8] bg-[#B600A8] text-white'
-                          : 'border-white/15 bg-black/40 text-[#E879F9] hover:border-[#E879F9]'
+                          : 'border-white/10 bg-[#14141b] text-[#E879F9] hover:border-[#E879F9]'
                       }`}
                     >
                       <Mic className="h-3.5 w-3.5" />
@@ -1089,10 +1103,10 @@ export function VoiceAboutBot({
                       key={opt}
                       type="button"
                       onClick={() => setVisitorInterest(opt)}
-                      className={`rounded-full border px-2.5 py-1 text-[10px] transition ${
+                      className={`clay-chip rounded-full border px-3 py-1 text-[10px] transition ${
                         visitorInterest === opt
-                          ? 'border-[#E879F9] bg-[#B600A8]/35 text-white'
-                          : 'border-white/15 bg-black/30 text-[#D7E2EA]/80 hover:border-white/30'
+                          ? 'border-[#E879F9]/70 bg-[#B600A8]/40 text-white'
+                          : 'border-white/10 bg-[#14141b] text-[#D7E2EA]/80 hover:border-white/25'
                       }`}
                     >
                       {opt}
@@ -1113,8 +1127,8 @@ export function VoiceAboutBot({
                       }
                     }}
                     placeholder="Role, project details, or phone/LinkedIn (optional)"
-                    className={`w-full flex-1 resize-none rounded-xl border bg-black/40 px-3 py-2 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
-                      notifyVoiceStep === 'details' ? 'border-[#E879F9] shadow-[0_0_10px_rgba(232,121,249,0.25)]' : 'border-white/15'
+                    className={`clay-input w-full flex-1 resize-none rounded-2xl border bg-[#0f0f14] px-3.5 py-2.5 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
+                      notifyVoiceStep === 'details' ? 'border-[#E879F9]' : 'border-white/10'
                     }`}
                   />
                   {recognitionSupported && (
@@ -1123,10 +1137,10 @@ export function VoiceAboutBot({
                       onClick={() => startFieldVoiceEdit('details')}
                       title="Voice fill details"
                       aria-label="Voice fill details"
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                      className={`clay-chip flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border transition ${
                         isListening && notifyVoiceStep === 'details'
                           ? 'animate-pulse border-[#FF4FD8] bg-[#B600A8] text-white'
-                          : 'border-white/15 bg-black/40 text-[#E879F9] hover:border-[#E879F9]'
+                          : 'border-white/10 bg-[#14141b] text-[#E879F9] hover:border-[#E879F9]'
                       }`}
                     >
                       <Mic className="h-3.5 w-3.5" />
@@ -1135,7 +1149,7 @@ export function VoiceAboutBot({
                 </div>
 
                 {notifyError && (
-                  <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                  <p className="clay-bubble-bot rounded-2xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
                     {notifyError}
                   </p>
                 )}
@@ -1143,7 +1157,7 @@ export function VoiceAboutBot({
                 <button
                   type="submit"
                   disabled={!visitorName.trim() || !visitorEmail.trim()}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#B600A8] via-[#7621B0] to-[#BE4C00] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="clay-accent-btn inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#B600A8] via-[#7621B0] to-[#BE4C00] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:brightness-110 active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>Send Notification</span>
@@ -1157,7 +1171,7 @@ export function VoiceAboutBot({
                 <button
                   type="button"
                   onClick={() => openNotifyFlow("I'm interested — inform Gowdham")}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#E879F9]/55 bg-gradient-to-r from-[#B600A8]/30 to-[#BE4C00]/25 px-2.5 py-1 text-[10px] font-medium tracking-wide text-white transition hover:brightness-110"
+                  className="clay-chip inline-flex items-center gap-1 rounded-full border border-[#E879F9]/55 bg-gradient-to-r from-[#B600A8]/35 to-[#BE4C00]/30 px-3 py-1.5 text-[10px] font-medium tracking-wide text-white transition hover:brightness-110"
                 >
                   <Mail className="h-3 w-3 text-[#E879F9]" />
                   <span>I&apos;m interested — Inform him</span>
@@ -1168,7 +1182,7 @@ export function VoiceAboutBot({
                   key={prompt}
                   type="button"
                   onClick={() => submitQuery(prompt)}
-                  className="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[10px] tracking-wide text-[#D7E2EA] transition hover:border-[#B600A8] hover:bg-[#B600A8]/20 hover:text-white"
+                  className="clay-chip rounded-full border border-white/10 bg-[#181820] px-3 py-1.5 text-[10px] tracking-wide text-[#D7E2EA] transition hover:border-[#B600A8] hover:bg-[#B600A8]/25 hover:text-white"
                 >
                   {prompt}
                 </button>
@@ -1184,7 +1198,7 @@ export function VoiceAboutBot({
               e.preventDefault()
               submitQuery(input)
             }}
-            className="flex items-center gap-2 border-t border-white/10 bg-black/50 p-3"
+            className="flex items-center gap-2 border-t border-white/10 bg-[#0d0d12]/80 p-3"
           >
             <button
               type="button"
@@ -1198,9 +1212,9 @@ export function VoiceAboutBot({
                     : 'Tap to speak'
                   : 'Voice input unavailable in this browser'
               }
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition ${
+              className={`clay-accent-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition active:translate-y-[1px] ${
                 isListening
-                  ? 'animate-pulse border-[#FF4FD8] bg-[#B600A8] text-white shadow-[0_0_16px_rgba(182,0,168,0.8)]'
+                  ? 'animate-pulse border-[#FF4FD8] bg-[#B600A8] text-white'
                   : 'border-white/25 bg-gradient-to-br from-[#B600A8] to-[#7621B0] text-white hover:brightness-110'
               }`}
             >
@@ -1212,14 +1226,14 @@ export function VoiceAboutBot({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={isListening ? 'Listening...' : 'Tap mic or type a question...'}
-              className="h-10 flex-1 rounded-full border border-white/15 bg-white/[0.06] px-3.5 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none"
+              className="clay-input h-10 flex-1 rounded-full border border-white/10 bg-[#14141b] px-4 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none"
             />
 
             <button
               type="submit"
               disabled={!input.trim() || isThinking}
               aria-label="Send message"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
+              className="clay-chip flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#1b1b24] text-white transition hover:bg-white/20 active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Send className="h-4 w-4" />
             </button>

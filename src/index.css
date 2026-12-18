@@ -64,6 +64,71 @@ a {
   display: none;
 }
 
+.clay-panel {
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, 0.75),
+    0 0 34px rgba(182, 0, 168, 0.2),
+    inset 5px 5px 14px rgba(255, 255, 255, 0.12),
+    inset -7px -7px 16px rgba(0, 0, 0, 0.78);
+}
+
+.clay-surface {
+  box-shadow:
+    0 12px 24px rgba(0, 0, 0, 0.48),
+    inset 3px 3px 9px rgba(255, 255, 255, 0.11),
+    inset -5px -5px 12px rgba(0, 0, 0, 0.68);
+}
+
+.clay-surface-light {
+  box-shadow:
+    0 14px 28px rgba(12, 12, 12, 0.08),
+    inset 6px 6px 14px rgba(255, 255, 255, 0.95),
+    inset -6px -6px 14px rgba(12, 12, 12, 0.08);
+}
+
+.clay-card-project {
+  box-shadow:
+    0 24px 50px rgba(0, 0, 0, 0.75),
+    inset 5px 5px 14px rgba(255, 255, 255, 0.11),
+    inset -7px -7px 18px rgba(0, 0, 0, 0.85);
+}
+
+.clay-bubble-bot {
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.38),
+    inset 3px 3px 7px rgba(255, 255, 255, 0.1),
+    inset -4px -4px 9px rgba(0, 0, 0, 0.58);
+}
+
+.clay-bubble-user,
+.clay-accent-btn {
+  box-shadow:
+    0 10px 22px rgba(182, 0, 168, 0.34),
+    inset 3px 3px 8px rgba(255, 255, 255, 0.28),
+    inset -4px -4px 10px rgba(24, 1, 31, 0.62);
+}
+
+.clay-input {
+  box-shadow:
+    inset 4px 4px 9px rgba(0, 0, 0, 0.72),
+    inset -2px -2px 6px rgba(255, 255, 255, 0.09),
+    0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+.clay-chip {
+  box-shadow:
+    0 6px 12px rgba(0, 0, 0, 0.35),
+    inset 2px 2px 5px rgba(255, 255, 255, 0.13),
+    inset -3px -3px 6px rgba(0, 0, 0, 0.52);
+}
+
+@media (pointer: fine) {
+  html.comet-cursor-active,
+  html.comet-cursor-active * {
+    cursor: none !important;
+  }
+}
+
 html,
 body,
 #root,

@@ -12,6 +12,9 @@ import projectThreeWorkflow from './assets/project-three-workflow.jpg'
 import projectTwoAssistant from './assets/project-two-assistant.jpg'
 import projectTwoLanding from './assets/project-two-landing.jpg'
 import projectTwoVerification from './assets/project-two-verification.jpg'
+import { CometCursor } from './components/CometCursor'
+import { MagneticButton } from './components/MagneticButton'
+import { ScrollProgressPill } from './components/ScrollProgressPill'
 import { VoiceAboutBot, VoiceBotTrigger } from './components/VoiceAboutBot'
 import { getExperienceLabel } from './services/geminiAboutBot'
 import { initNotificationOutboxSync } from './services/notifyGowdham'
@@ -569,30 +572,31 @@ function HeroAirplaneFlight() {
 
 function ContactButton() {
   return (
-    <motion.a
-      href="#contact"
-      whileHover={{ scale: 1.04, y: -2 }}
-      whileTap={{ scale: 0.96 }}
-      transition={{ type: 'spring', stiffness: 360, damping: 16 }}
-      className="relative inline-flex items-center justify-center overflow-hidden rounded-full border border-white/20 uppercase tracking-[0.22em] text-white shadow-[0_4px_14px_rgba(181,1,167,0.3)]"
-      style={{
-        background: 'linear-gradient(123deg, #18011F 7%, #B600A8 37%, #7621B0 72%, #BE4C00 100%)',
-        boxShadow: '4px 4px 12px #7721B1 inset',
-        borderColor: 'rgba(255,255,255,0.8)',
-        borderWidth: '2px',
-        outline: '2px solid rgba(255,255,255,0.9)',
-        outlineOffset: '-3px',
-        padding: '0.55rem 1.4rem',
-      }}
-    >
-      <motion.span
-        aria-hidden="true"
-        animate={{ x: ['-130%', '220%'] }}
-        transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2.4, ease: 'easeInOut' }}
-        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/30 to-transparent"
-      />
-      <span className="relative text-[9px] font-medium sm:text-[10px] md:text-xs">Contact Me</span>
-    </motion.a>
+    <MagneticButton glowIntensity="strong">
+      <motion.a
+        href="#contact"
+        whileHover={{ scale: 1.05 }}
+        whileTap={{ scale: 0.95 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 16 }}
+        className="clay-accent-btn relative inline-flex items-center justify-center overflow-hidden rounded-full border border-white/20 uppercase tracking-[0.22em] text-white"
+        style={{
+          background: 'linear-gradient(123deg, #18011F 7%, #B600A8 37%, #7621B0 72%, #BE4C00 100%)',
+          borderColor: 'rgba(255,255,255,0.75)',
+          borderWidth: '2px',
+          outline: '2px solid rgba(255,255,255,0.85)',
+          outlineOffset: '-3px',
+          padding: '0.55rem 1.4rem',
+        }}
+      >
+        <motion.span
+          aria-hidden="true"
+          animate={{ x: ['-130%', '220%'] }}
+          transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2.4, ease: 'easeInOut' }}
+          className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+        />
+        <span className="relative text-[9px] font-medium sm:text-[10px] md:text-xs">Contact Me</span>
+      </motion.a>
+    </MagneticButton>
   )
 }
 
@@ -600,7 +604,7 @@ function LiveProjectButton() {
   return (
     <button
       type="button"
-      className="inline-flex items-center justify-center rounded-full border-2 border-[#D7E2EA] px-7 py-2.5 text-[0.75rem] font-medium uppercase tracking-[0.22em] text-[#D7E2EA] transition hover:bg-[#D7E2EA]/10 sm:px-9 sm:py-3 sm:text-sm"
+      className="clay-chip inline-flex items-center justify-center rounded-full border-2 border-[#D7E2EA] bg-[#141418] px-7 py-2.5 text-[0.75rem] font-medium uppercase tracking-[0.22em] text-[#D7E2EA] transition hover:bg-[#D7E2EA]/10 sm:px-9 sm:py-3 sm:text-sm"
     >
       Live Project
     </button>
@@ -621,7 +625,7 @@ function ProjectCard({
 
   return (
     <motion.article
-      className="sticky top-20 h-[70vh] min-h-[420px] overflow-hidden rounded-[30px] border-2 border-[#D7E2EA] bg-[#0C0C0C] p-3 sm:rounded-[38px] sm:p-4 md:top-24 md:rounded-[45px] md:p-6"
+      className="clay-card-project sticky top-20 h-[70vh] min-h-[420px] overflow-hidden rounded-[34px] border-2 border-[#D7E2EA]/80 bg-[#0C0C0C] p-3 sm:rounded-[42px] sm:p-4 md:top-24 md:rounded-[50px] md:p-6"
       style={{
         top: `${64 + index * 18}px`,
         scale,
@@ -648,15 +652,15 @@ function ProjectCard({
 
         <div className="grid flex-1 grid-cols-1 gap-3 md:grid-cols-[40%_60%]">
           <div className="flex flex-col gap-3">
-            <div className="overflow-hidden rounded-[24px] border border-white/15 sm:rounded-[30px]">
+            <div className="clay-surface overflow-hidden rounded-[26px] border border-white/15 sm:rounded-[32px]">
               <img src={project.images[0]} alt={project.name} className="h-[clamp(110px,13vw,180px)] w-full object-cover" />
             </div>
-            <div className="overflow-hidden rounded-[24px] border border-white/15 sm:rounded-[30px]">
+            <div className="clay-surface overflow-hidden rounded-[26px] border border-white/15 sm:rounded-[32px]">
               <img src={project.images[1]} alt={project.name} className="h-[clamp(140px,17vw,240px)] w-full object-cover" />
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-[24px] border border-white/15 sm:rounded-[30px]">
+          <div className="clay-surface overflow-hidden rounded-[26px] border border-white/15 sm:rounded-[32px]">
             <img src={project.images[2]} alt={project.name} className="h-full min-h-[220px] w-full object-cover" />
           </div>
         </div>
@@ -735,29 +739,27 @@ function App() {
               </p>
             </motion.div>
 
-            <motion.a
-              href="#about"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: 0.85 }}
-              className="hidden flex-col items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-[#D7E2EA]/60 transition hover:text-[#D7E2EA] md:flex"
-            >
-              <span>Scroll</span>
-              <motion.span
-                animate={{ y: [0, 6, 0] }}
-                transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
-              >
-                <ArrowDown className="h-3.5 w-3.5" />
-              </motion.span>
-            </motion.a>
+            <div className="hidden md:inline-flex">
+              <MagneticButton glowIntensity="subtle">
+                <motion.a
+                  href="#about"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.7, delay: 0.85 }}
+                  className="flex flex-col items-center gap-1.5 rounded-full px-4 py-2 text-[10px] uppercase tracking-[0.22em] text-[#D7E2EA]/75 transition hover:text-white"
+                >
+                  <span>Scroll</span>
+                  <motion.span
+                    animate={{ y: [0, 6, 0] }}
+                    transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </motion.span>
+                </motion.a>
+              </MagneticButton>
+            </div>
 
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 18 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 240, damping: 16, delay: 0.55 }}
-            >
-              <VoiceBotTrigger isOpen={isBotOpen} onClick={() => setIsBotOpen((prev) => !prev)} />
-            </motion.div>
+            <div className="hidden md:block md:w-[220px]" aria-hidden="true" />
           </div>
         </div>
 
@@ -810,9 +812,9 @@ function App() {
           Services
         </h2>
 
-        <div className="mx-auto max-w-5xl">
+        <div className="mx-auto max-w-5xl space-y-5">
           {services.map((service, index) => (
-            <FadeIn key={service.title} delay={index * 0.1} duration={0.7} className="border-t border-[rgba(12,12,12,0.15)] py-6 first:border-t-0 sm:py-7 md:py-9">
+            <FadeIn key={service.title} delay={index * 0.1} duration={0.7} className="clay-surface-light rounded-[32px] border border-[rgba(12,12,12,0.06)] bg-[#FFFFFF] px-6 py-6 sm:px-8 sm:py-7 md:px-10 md:py-9">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6 md:gap-8">
                 <div className="text-[clamp(2.1rem,7vw,86px)] font-black leading-none tracking-[-0.08em] text-[#0C0C0C]">
                   {service.number}
@@ -856,6 +858,9 @@ function App() {
         </div>
       </footer>
 
+      <CometCursor />
+      <ScrollProgressPill />
+      <VoiceBotTrigger isOpen={isBotOpen} onClick={() => setIsBotOpen((prev) => !prev)} />
       <VoiceAboutBot isOpen={isBotOpen} onClose={() => setIsBotOpen(false)} />
     </main>
   )
