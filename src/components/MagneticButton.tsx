@@ -1,4 +1,4 @@
-import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion'
+import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion'
 import { type PointerEvent, type ReactNode, useRef, useState } from 'react'
 
 type MagneticButtonProps = {
@@ -14,6 +14,7 @@ export function MagneticButton({
   strength = 0.36,
   glowIntensity = 'strong',
 }: MagneticButtonProps) {
+  const reduceMotion = useReducedMotion()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [isHovered, setIsHovered] = useState(false)
 
@@ -27,6 +28,7 @@ export function MagneticButton({
   const glowY = useTransform(y, (v) => v * 1.25)
 
   const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (reduceMotion) return
     if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return
     const el = containerRef.current
     if (!el) return
@@ -40,6 +42,7 @@ export function MagneticButton({
   }
 
   const handlePointerEnter = (e: PointerEvent<HTMLDivElement>) => {
+    if (reduceMotion) return
     if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return
     setIsHovered(true)
   }
@@ -54,34 +57,35 @@ export function MagneticButton({
 
   return (
     <div
+      data-magnetic-wrapper
       ref={containerRef}
       onPointerEnter={handlePointerEnter}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className={`relative inline-flex items-center justify-center p-2 -m-2 ${className}`}
+      className={`relative isolate inline-flex items-center justify-center p-2 -m-2 ${className}`}
     >
       {/* Glowing multi-tone aura behind the magnetic button */}
       <motion.span
         aria-hidden="true"
         style={{
-          x: glowX,
-          y: glowY,
+          x: reduceMotion ? 0 : glowX,
+          y: reduceMotion ? 0 : glowY,
           background:
             'radial-gradient(circle at 30% 45%, rgba(182, 0, 168, 0.78), rgba(118, 33, 176, 0.55) 45%, rgba(59, 130, 246, 0.5) 75%, rgba(190, 76, 0, 0.35) 100%)',
         }}
-        animate={{
+        animate={reduceMotion ? { scale: 1, opacity: 0.25 } : {
           scale: isHovered ? 1.24 : [0.96, 1.07, 0.96],
           opacity: isHovered ? (glowIntensity === 'strong' ? 0.98 : 0.75) : baseOpacity,
         }}
         transition={
-          isHovered
+          reduceMotion ? { duration: 0 } : isHovered
             ? { duration: 0.25, ease: 'easeOut' }
             : { duration: 3.2, repeat: Infinity, ease: 'easeInOut' }
         }
         className="pointer-events-none absolute inset-0 -z-10 rounded-full blur-xl"
       />
 
-      <motion.div style={{ x, y }} className="relative inline-flex">
+      <motion.div style={reduceMotion ? undefined : { x, y }} className="relative inline-flex">
         {children}
       </motion.div>
     </div>

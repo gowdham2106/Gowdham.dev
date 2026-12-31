@@ -21,7 +21,8 @@ type SparkParticle = {
 const SPARK_COLORS = ['#E879F9', '#A855F7', '#38BDF8', '#3B82F6', '#FFFFFF']
 
 function normalizeAngleDiff(target: number, current: number): number {
-  return ((target - current + Math.PI * 3) % (Math.PI * 2)) - Math.PI
+  const delta = target - current
+  return Math.atan2(Math.sin(delta), Math.cos(delta))
 }
 
 export function CometCursor() {
@@ -143,7 +144,11 @@ export function CometCursor() {
       shadowBlur: number
     ) => {
       if (trail.length < 2) return
-      for (let i = trail.length - 1; i >= 1; i--) {
+      const last = trail.length - 1
+      const tailOffset = offsetPx * (1 - 0.65 / trail.length)
+      let startX = trail[last].x + trail[last].nx * tailOffset
+      let startY = trail[last].y + trail[last].ny * tailOffset
+      for (let i = last; i >= 1; i--) {
         const curr = trail[i]
         const next = trail[i - 1]
         const ratio = 1 - i / trail.length // 0 tail -> 1 head
@@ -159,8 +164,17 @@ export function CometCursor() {
         ctx.shadowBlur = shadowBlur * ratio
         ctx.lineWidth = Math.max(0.8, ratio * widthScale)
         ctx.beginPath()
-        ctx.moveTo(curr.x + curr.nx * currOffset, curr.y + curr.ny * currOffset)
-        ctx.lineTo(next.x + next.nx * nextOffset, next.y + next.ny * nextOffset)
+        const controlX = curr.x + curr.nx * currOffset
+        const controlY = curr.y + curr.ny * currOffset
+        const nextX = next.x + next.nx * nextOffset
+        const nextY = next.y + next.ny * nextOffset
+        // Shared midpoints give adjacent curves the same tangent through a turn.
+        const endX = i === 1 ? nextX : (controlX + nextX) / 2
+        const endY = i === 1 ? nextY : (controlY + nextY) / 2
+        ctx.moveTo(startX, startY)
+        ctx.quadraticCurveTo(controlX, controlY, endX, endY)
+        startX = endX
+        startY = endY
         ctx.stroke()
         ctx.restore()
       }

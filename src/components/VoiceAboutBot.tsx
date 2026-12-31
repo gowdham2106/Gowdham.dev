@@ -145,7 +145,7 @@ export function VoiceBotTrigger({ onClick, isOpen }: { onClick: () => void; isOp
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.9, y: 14 }}
           transition={{ type: 'spring', stiffness: 320, damping: 20 }}
-          className="fixed bottom-4 right-4 z-40 sm:bottom-6 sm:right-6"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 sm:bottom-6 sm:right-6"
         >
           <MagneticButton glowIntensity="strong">
             <motion.button
@@ -840,11 +840,11 @@ export function VoiceAboutBot({
           exit={{ opacity: 0, y: 20, scale: 0.94 }}
           transition={{ type: 'spring', stiffness: 320, damping: 24 }}
           aria-label="Gowdham Voice Assistant"
-          className="clay-panel fixed bottom-4 right-4 z-50 flex h-[min(520px,calc(100vh-2rem))] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[32px] border border-white/15 bg-[#111115]/95 text-[#D7E2EA] backdrop-blur-xl sm:bottom-6 sm:right-6 sm:w-[390px]"
+          className="clay-panel fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-[min(520px,calc(100dvh-2rem-env(safe-area-inset-bottom)))] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[32px] border border-white/15 bg-[#111115]/95 text-[#D7E2EA] backdrop-blur-xl sm:bottom-6 sm:right-6 sm:w-[390px]"
         >
           {/* Header */}
           <div
-            className="flex items-center justify-between border-b border-white/10 px-4 py-3.5"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2 sm:px-4 sm:py-3.5"
             style={{
               background: 'linear-gradient(120deg, rgba(24,1,31,0.92), rgba(118,33,176,0.35), rgba(190,76,0,0.22))',
             }}
@@ -1041,7 +1041,7 @@ export function VoiceAboutBot({
                       }
                     }}
                     placeholder="Your name *"
-                    className={`clay-input h-10 flex-1 rounded-2xl border bg-[#0f0f14] px-3.5 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
+                    className={`clay-input h-11 min-w-0 flex-1 rounded-2xl border bg-[#0f0f14] px-3.5 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
                       notifyVoiceStep === 'name' ? 'border-[#E879F9]' : 'border-white/10'
                     }`}
                   />
@@ -1076,7 +1076,7 @@ export function VoiceAboutBot({
                       }
                     }}
                     placeholder="Your email *"
-                    className={`clay-input h-10 flex-1 rounded-2xl border bg-[#0f0f14] px-3.5 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
+                    className={`clay-input h-11 min-w-0 flex-1 rounded-2xl border bg-[#0f0f14] px-3.5 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none ${
                       notifyVoiceStep === 'email' ? 'border-[#E879F9]' : 'border-white/10'
                     }`}
                   />
@@ -1226,7 +1226,7 @@ export function VoiceAboutBot({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={isListening ? 'Listening...' : 'Tap mic or type a question...'}
-              className="clay-input h-10 flex-1 rounded-full border border-white/10 bg-[#14141b] px-4 text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none"
+              className="clay-input h-11 min-w-0 flex-1 rounded-full border border-white/10 bg-[#14141b] px-4 text-base sm:text-xs text-white placeholder:text-white/45 focus:border-[#B600A8] focus:outline-none"
             />
 
             <button

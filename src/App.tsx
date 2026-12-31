@@ -1,10 +1,10 @@
-import { motion, useMotionValue, useScroll, useSpring, useTransform } from 'framer-motion'
+import { motion, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
 import type { ReactNode, RefObject } from 'react'
-import { ArrowDown, ArrowUpRight } from 'lucide-react'
+import { ArrowDown, ArrowUpRight, AppWindow, PanelsTopLeft, Database, PenTool, Cloud } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import avatarPortrait from './assets/avatar-portrait.png'
 import projectThreeHero from './assets/project-three-hero.jpg'
-import projectThreeHub from './assets/project-three-hub.jpg'
+import projectThreeHub from './assets/project-three-hub.png'
 import projectThreeLogin from './assets/project-three-login.jpg'
 import projectThreeManufacturing from './assets/project-three-manufacturing.jpg'
 import projectThreeRange from './assets/project-three-range.jpg'
@@ -13,6 +13,7 @@ import projectTwoAssistant from './assets/project-two-assistant.jpg'
 import projectTwoLanding from './assets/project-two-landing.jpg'
 import projectTwoVerification from './assets/project-two-verification.jpg'
 import { CometCursor } from './components/CometCursor'
+import { useMagneticControls } from './components/useMagneticControls'
 import { MagneticButton } from './components/MagneticButton'
 import { ScrollProgressPill } from './components/ScrollProgressPill'
 import { VoiceAboutBot, VoiceBotTrigger } from './components/VoiceAboutBot'
@@ -53,41 +54,53 @@ const heroParticles = [
 const services = [
   {
     number: '01',
-    title: 'Web Application Development ',
+    title: 'Web Application Development',
+    icon: AppWindow,
     description:
       'Transforming ideas into high-performance web applications using modern frameworks, scalable architectures, and industry best practices.',
   },
   {
     number: '02',
     title: 'UI/UX Engineering',
+    icon: PanelsTopLeft,
     description:
       'Designing intuitive and engaging user interfaces and experiences that prioritize usability and accessibility.',
   },
   {
     number: '03',
     title: 'API & Database Development',
+    icon: Database,
     description:
       'Designing and implementing robust APIs and database solutions that power modern web applications.',
   },
   {
     number: '04',
     title: 'Branding',
+    icon: PenTool,
     description:
       'Crafting cohesive visual identities -- from logos to full brand systems -- that communicate a clear and memorable presence.',
   },
   {
     number: '05',
     title: 'Cloud Solutions',
+    icon: Cloud,
     description:
       'Deploying and managing applications on cloud platforms with automated workflows, monitoring, and scalable infrastructure.',
   },
 ]
 
-const projects = [
+const projects: Array<{
+  number: string
+  category: string
+  name: string
+  images: string[]
+  liveUrl?: string
+}> = [
   {
     number: '01',
     category: 'Client',
     name: 'Semy Portfolio',
+    liveUrl: 'https://semy.vercel.app/',
     images: [
       projectThreeRange, projectThreeManufacturing, projectThreeHero
     ],
@@ -102,6 +115,7 @@ const projects = [
     number: '03',
     category: 'Personal',
     name: 'Mission Maverics Hub',
+    liveUrl: 'https://mission-mavericks-hub.missionmavericks-hub.workers.dev/',
     images: [projectThreeLogin, projectThreeWorkflow, projectThreeHub],
   },
 ]
@@ -260,6 +274,17 @@ const BouncingAvatar = ({ containerRef, src, alt }: BouncingAvatarProps) => {
   const targetRotateX = useMotionValue(0)
   const targetRotateY = useMotionValue(0)
   const targetRotateZ = useMotionValue(0)
+  const cardRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const card = cardRef.current
+    if (!card) return
+    // Let the last image on a tall phone card scroll into view before pinning it.
+    const observer = new ResizeObserver(() => {
+      card.style.setProperty('--card-height', `${card.offsetHeight}px`)
+    })
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [])
   const targetScale = useMotionValue(1)
 
   const bounceSpring = { stiffness: 260, damping: 11, mass: 0.7 }
@@ -517,7 +542,7 @@ function HeroAirplaneFlight() {
       <svg
         viewBox="0 0 1200 700"
         preserveAspectRatio="xMidYMid slice"
-        className="h-full w-full"
+        className="hero-flight h-full w-full"
         fill="none"
       >
           <defs>
@@ -600,12 +625,22 @@ function ContactButton() {
   )
 }
 
-function LiveProjectButton() {
+function LiveProjectButton({ url }: { url?: string }) {
+  const className =
+    'clay-chip inline-flex items-center justify-center rounded-full border-2 border-[#D7E2EA] bg-[#141418] min-h-11 px-4 sm:px-7 py-2.5 text-[0.75rem] font-medium uppercase tracking-[0.22em] text-[#D7E2EA] transition hover:bg-[#D7E2EA]/10 sm:px-9 sm:py-3 sm:text-sm'
+
+  if (url) {
+    return (
+      <MagneticButton strength={0.18} glowIntensity="subtle">
+        <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
+          Live Project
+        </a>
+      </MagneticButton>
+    )
+  }
+
   return (
-    <button
-      type="button"
-      className="clay-chip inline-flex items-center justify-center rounded-full border-2 border-[#D7E2EA] bg-[#141418] px-7 py-2.5 text-[0.75rem] font-medium uppercase tracking-[0.22em] text-[#D7E2EA] transition hover:bg-[#D7E2EA]/10 sm:px-9 sm:py-3 sm:text-sm"
-    >
+    <button type="button" disabled className={`${className} opacity-50`}>
       Live Project
     </button>
   )
@@ -620,19 +655,31 @@ function ProjectCard({
   index: number
   scrollYProgress: any
 }) {
+  const cardRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const card = cardRef.current
+    if (!card) return
+    // Let the last image on a tall phone card scroll into view before pinning it.
+    const observer = new ResizeObserver(() => {
+      card.style.setProperty('--card-height', `${card.offsetHeight}px`)
+    })
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [])
   const targetScale = 1 - (projects.length - 1 - index) * 0.03
   const scale = useTransform(scrollYProgress, [0, 1], [1, targetScale])
 
   return (
     <motion.article
-      className="clay-card-project sticky top-20 h-[70vh] min-h-[420px] overflow-hidden rounded-[34px] border-2 border-[#D7E2EA]/80 bg-[#0C0C0C] p-3 sm:rounded-[42px] sm:p-4 md:top-24 md:rounded-[50px] md:p-6"
+      ref={cardRef}
+      className="clay-card-project lg:sticky overflow-hidden rounded-[34px] border-2 border-[#D7E2EA]/80 bg-[#0C0C0C] p-3 sm:rounded-[42px] sm:p-4 md:top-24 md:h-[74vh] md:min-h-[460px] md:rounded-[50px] md:p-6"
       style={{
-        top: `${64 + index * 18}px`,
+        top: `var(--card-top, ${64 + index * 18}px)`,
         scale,
       }}
     >
-      <div className="flex h-full flex-col gap-5">
-        <div className="flex items-start justify-between gap-3">
+      <div className="flex h-full min-h-0 flex-col gap-4 md:gap-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-center gap-3 md:gap-4">
             <span className="text-[clamp(2rem,6.5vw,84px)] font-black leading-none tracking-[-0.08em] text-[#D7E2EA]">
               {project.number}
@@ -642,26 +689,48 @@ function ProjectCard({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 md:gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
             <span className="text-[clamp(0.95rem,1.8vw,1.65rem)] font-medium uppercase tracking-[-0.05em] text-[#D7E2EA]">
               {project.name}
             </span>
-            <LiveProjectButton />
+            <LiveProjectButton url={project.liveUrl} />
           </div>
         </div>
 
-        <div className="grid flex-1 grid-cols-1 gap-3 md:grid-cols-[40%_60%]">
-          <div className="flex flex-col gap-3">
-            <div className="clay-surface overflow-hidden rounded-[26px] border border-white/15 sm:rounded-[32px]">
-              <img src={project.images[0]} alt={project.name} className="h-[clamp(110px,13vw,180px)] w-full object-cover" />
+        <div
+          className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[minmax(0,42fr)_minmax(0,58fr)]"
+          onPointerDown={(event) => {
+            if (event.pointerType === 'touch' && event.target instanceof HTMLImageElement) {
+              event.target.dataset.pressed = 'true'
+            }
+          }}
+          onLostPointerCapture={(event) => {
+            if (event.target instanceof HTMLImageElement) delete event.target.dataset.pressed
+          }}
+        >
+          <div className="flex min-h-0 flex-col gap-3">
+            <div className="clay-surface flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[24px] border border-white/15 bg-[#09090d] p-1.5 sm:rounded-[30px]">
+              <img
+                src={project.images[0]}
+                alt={project.name}
+                className="h-auto max-h-full w-full rounded-[18px] object-contain sm:rounded-[24px] md:h-full"
+              />
             </div>
-            <div className="clay-surface overflow-hidden rounded-[26px] border border-white/15 sm:rounded-[32px]">
-              <img src={project.images[1]} alt={project.name} className="h-[clamp(140px,17vw,240px)] w-full object-cover" />
+            <div className="clay-surface flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[24px] border border-white/15 bg-[#09090d] p-1.5 sm:rounded-[30px]">
+              <img
+                src={project.images[1]}
+                alt={project.name}
+                className="h-auto max-h-full w-full rounded-[18px] object-contain sm:rounded-[24px] md:h-full"
+              />
             </div>
           </div>
 
-          <div className="clay-surface overflow-hidden rounded-[26px] border border-white/15 sm:rounded-[32px]">
-            <img src={project.images[2]} alt={project.name} className="h-full min-h-[220px] w-full object-cover" />
+          <div className="clay-surface flex min-h-0 items-center justify-center overflow-hidden rounded-[24px] border border-white/15 bg-[#09090d] p-1.5 sm:rounded-[30px]">
+            <img
+              src={project.images[2]}
+              alt={project.name}
+              className="h-auto max-h-full w-full rounded-[18px] object-contain sm:rounded-[24px] md:h-full"
+            />
           </div>
         </div>
       </div>
@@ -670,6 +739,8 @@ function ProjectCard({
 }
 
 function App() {
+  const pageRef = useMagneticControls()
+  const reduceMotion = useReducedMotion()
   const [isBotOpen, setIsBotOpen] = useState(false)
   const heroRef = useRef<HTMLElement | null>(null)
   const projectSectionRef = useRef<HTMLDivElement | null>(null)
@@ -683,8 +754,8 @@ function App() {
   })
 
   return (
-    <main className="min-h-screen overflow-x-clip bg-[#0C0C0C] text-[#D7E2EA]">
-      <section ref={heroRef} className="relative h-screen min-h-[600px] overflow-x-clip bg-[#0C0C0C] px-0">
+    <main ref={pageRef} className="min-h-screen overflow-x-clip bg-[#0C0C0C] text-[#D7E2EA]">
+      <section id="top" tabIndex={-1} ref={heroRef} className="relative flex min-h-[max(34rem,100svh)] flex-col overflow-x-clip md:block md:h-screen md:min-h-[600px] bg-[#0C0C0C] px-0">
         <HeroAmbientBackground containerRef={heroRef} />
         <HeroAirplaneFlight />
 
@@ -709,12 +780,12 @@ function App() {
               {navLinks.map((link, index) => (
                 <motion.a
                   key={link}
-                  href={link === 'About' ? '#about' : link === 'Price' ? '#services' : link === 'Projects' ? '#projects' : '#contact'}
+                  href={`#${link.toLowerCase()}`}
                   initial={{ opacity: 0, y: -14 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.55, delay: 0.08 * index, ease: [0.22, 1, 0.36, 1] }}
                   whileHover={{ y: -2 }}
-                  className="group relative text-[0.65rem] font-medium uppercase tracking-[0.16em] text-[#D7E2EA] transition duration-200 hover:text-white sm:text-xs md:text-base lg:text-[1.1rem]"
+                  className="group relative inline-flex min-h-11 items-center text-xs font-medium uppercase tracking-[0.16em] text-[#D7E2EA] transition duration-200 hover:text-white sm:text-xs md:text-base lg:text-[1.1rem]"
                 >
                   {link}
                   <span className="absolute -bottom-1 left-0 h-[1.5px] w-0 bg-gradient-to-r from-[#B600A8] to-[#BE4C00] transition-all duration-300 group-hover:w-full" />
@@ -724,7 +795,7 @@ function App() {
           </div>
         </nav>
 
-        <div className="relative z-10 flex h-[calc(100vh-88px)] flex-col justify-between px-4 pb-6 sm:px-6 sm:pb-7 md:px-8 md:pb-8">
+        <div className="hero-copy relative z-10 flex flex-1 flex-col justify-between px-4 pb-20 sm:px-6 md:h-[calc(100vh-88px)] md:px-8 md:pb-8">
           <KineticHeroHeading />
 
           <div className="flex items-end justify-between gap-6">
@@ -732,9 +803,9 @@ function App() {
               initial={{ opacity: 0, x: -24 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.75, delay: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full max-w-[145px] sm:max-w-[190px] md:max-w-[220px]"
+              className="w-full max-w-[25ch] sm:max-w-[26ch] md:max-w-[220px]"
             >
-              <p className="text-[clamp(0.7rem,1.15vw,1.08rem)] font-light uppercase leading-snug tracking-[0.12em] text-[#D7E2EA]">
+              <p className="text-[clamp(0.875rem,1.15vw,1.08rem)] font-light uppercase leading-snug tracking-[0.12em] text-[#D7E2EA]">
                 A software developer passionate about building innovative and unforgettable solutions.
               </p>
             </motion.div>
@@ -767,7 +838,7 @@ function App() {
           initial={{ opacity: 0, y: 40, scale: 0.9 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: 'spring', stiffness: 180, damping: 15, delay: 0.45 }}
-          className="absolute left-1/2 top-[55%] z-20 -translate-x-1/2 -translate-y-1/2 sm:top-auto sm:bottom-5 sm:translate-y-0"
+          className="hero-avatar absolute left-1/2 top-1/2 z-20 md:top-auto md:bottom-5"
         >
           <BouncingAvatar containerRef={heroRef} src={avatarPortrait} alt="Gowdham portrait" />
         </motion.div>
@@ -807,29 +878,38 @@ function App() {
         </div>
       </section>
 
-      <section id="services" className="rounded-t-[40px] bg-[#FFFFFF] px-5 py-16 sm:rounded-t-[50px] sm:px-8 sm:py-20 md:rounded-t-[60px] md:px-10 md:py-24">
-        <h2 className="mb-10 text-center text-[clamp(2.3rem,7.5vw,98px)] font-black uppercase leading-none tracking-[-0.08em] text-[#0C0C0C] sm:mb-12 md:mb-16">
-          Services
-        </h2>
-
-        <div className="mx-auto max-w-5xl space-y-5">
-          {services.map((service, index) => (
-            <FadeIn key={service.title} delay={index * 0.1} duration={0.7} className="clay-surface-light rounded-[32px] border border-[rgba(12,12,12,0.06)] bg-[#FFFFFF] px-6 py-6 sm:px-8 sm:py-7 md:px-10 md:py-9">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6 md:gap-8">
-                <div className="text-[clamp(2.1rem,7vw,86px)] font-black leading-none tracking-[-0.08em] text-[#0C0C0C]">
-                  {service.number}
-                </div>
-                <div className="flex-1">
-                  <h3 className="text-[clamp(0.95rem,1.7vw,1.55rem)] font-medium uppercase tracking-[-0.04em] text-[#0C0C0C]">
-                    {service.title}
-                  </h3>
-                  <p className="mt-2 max-w-2xl text-[clamp(0.78rem,1.2vw,1rem)] font-light leading-relaxed text-[#0C0C0C] opacity-60">
-                    {service.description}
-                  </p>
-                </div>
-              </div>
-            </FadeIn>
-          ))}
+      <section id="services" aria-labelledby="services-title" className="rounded-t-[40px] bg-[#f7f6fa] px-5 pb-24 pt-16 text-[#18151e] sm:px-8 md:rounded-t-[60px] md:pb-32 md:pt-24">
+        <div className="mx-auto max-w-6xl">
+          <header className="mb-8 flex flex-wrap items-end justify-between gap-6 border-b border-[#d8d4de] pb-7">
+            <div>
+              <p className="mb-4 font-mono text-xs uppercase tracking-[0.18em] text-[#635971]">Design &amp; development</p>
+              <h2 id="services-title" className="text-[clamp(3.5rem,8vw,7rem)] font-black leading-none tracking-[-0.075em]">Services<span className="text-[#8054c2]">.</span></h2>
+            </div>
+            <MagneticButton strength={0.22} glowIntensity="subtle">
+              <a href="#contact" className="inline-flex items-center gap-3 rounded-full bg-[#211a2d] px-5 py-3 text-sm font-semibold text-white hover:bg-[#503871] focus-visible:outline-offset-4">Discuss a project <ArrowUpRight size={17} aria-hidden="true" /></a>
+            </MagneticButton>
+          </header>
+          <div className="service-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+            {services.map(({ number, title, description, icon: Icon }, index) => {
+              const featured = index === 0
+              return (
+                <motion.article
+                  key={number}
+                  initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.12 }}
+                  transition={{ duration: reduceMotion ? 0 : 0.45, delay: reduceMotion ? 0 : (index % 2) * 0.06 }}
+                  className={`flex flex-col rounded-[28px] border p-6 sm:p-8 ${featured ? 'border-transparent bg-gradient-to-br from-[#221930] via-[#38254d] to-[#594279] text-white sm:col-span-2 lg:col-span-3' : `border-[#e1dce7] bg-white ${index === 1 ? 'lg:col-span-3' : 'lg:col-span-2'}`}`}>
+                  <div className="mb-8 flex items-center justify-between">
+                    <span className={`grid size-12 place-items-center rounded-2xl ${featured ? 'bg-white/15 text-white' : 'bg-[#f0eaf8] text-[#64438b]'}`}><Icon size={24} strokeWidth={1.6} aria-hidden="true" /></span>
+                    <span aria-hidden="true" className={`font-mono text-xs ${featured ? 'text-[#ddd2eb]' : 'text-[#756b80]'}`}>/ {number}</span>
+                  </div>
+                  <h3 className="max-w-[22ch] text-2xl font-bold leading-tight tracking-[-0.045em] md:text-3xl">{title}</h3>
+                  <p className={`mt-3 max-w-[52ch] text-base leading-relaxed ${featured ? 'text-[#ede6f7]' : 'text-[#5e5765]'}`}>{description}</p>
+                </motion.article>
+              )
+            })}
+          </div>
         </div>
       </section>
 
@@ -847,12 +927,17 @@ function App() {
         </div>
       </section>
 
-      <footer id="contact" className="bg-[#0C0C0C] py-12 text-center text-[#D7E2EA]">
+      <footer id="contact" className="bg-[#0C0C0C] pt-12 pb-24 sm:pb-12 text-center text-[#D7E2EA]">
         <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 px-5">
+          <MagneticButton strength={0.2} glowIntensity="subtle">
+            <a href="#top" aria-label="Back to top" title="Back to top" className="grid h-11 w-11 place-items-center rounded-md border border-violet-300/50 bg-[#211a2d] text-violet-100 hover:border-violet-200 focus-visible:outline-offset-4">
+              <ArrowDown aria-hidden="true" className="h-5 w-5 rotate-180" />
+            </a>
+          </MagneticButton>
           <p className="text-[clamp(0.85rem,1.6vw,1.15rem)] uppercase tracking-[0.25em] text-[#D7E2EA]/80">
             Let&apos;s create something unforgettable
           </p>
-          <a href="mailto:gowdhamgokuldas@gmail.com" className="inline-flex items-center gap-2 text-[clamp(1.6rem,3.6vw,3.5rem)] font-black uppercase tracking-[-0.08em] text-[#D7E2EA]">
+          <a href="mailto:gowdhamgokuldas@gmail.com" className="inline-flex items-center gap-2 text-[clamp(1rem,5.6vw,3.5rem)] font-black uppercase tracking-[-0.08em] text-[#D7E2EA]">
             gowdhamgokuldas@gmail.com <ArrowUpRight className="h-7 w-7 sm:h-9 sm:w-9" />
           </a>
         </div>
